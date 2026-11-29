@@ -1,4 +1,4 @@
-<!-- origem: aaffc399c23fe3ad615c9b060f65a1dab2a79512 -->
+<!-- origem: a11a9983e25c3300ff5ed261620a71ae8304a9d3 -->
 
 ## The central idea: the system knows nothing about watches {#a-ideia-central-o-sistema-não-sabe-nada-de-relógios}
 
@@ -1636,7 +1636,7 @@ At the top of the **Alerts** page, the **Alert settings** box holds the alert op
 | **Watch photo in Telegram messages** (`imagem_telegram`) | on, each message that goes out through a **Telegram** destination carries the photo of its watch, with the text in the caption. Default: off. See [The watch photo in messages](#a-foto-do-relógio-nas-mensagens). |
 | **Watch photo in e-mails (attached)** (`imagem_email`) | on, each e-mail from an **e-mail** destination carries the watch photo attached. Default: off. |
 | **Watch photo in notifications (Web Push)** (`imagem_push`) | on, the **Web Push** notification shows the watch photo large, on the devices that show images. Default: off. |
-| **Watch photo in webhooks (the link in the {imagem} anchor)** (`imagem_webhook`) | on, the `{imagem}` anchor in a **webhook**'s fields and JSON body becomes the link to the watch photo; off, it stays empty. Default: off. |
+| **Watch photo in webhooks (the link in the {imagem} anchor)** (`imagem_webhook`) | on, the `{imagem}` anchor in a **webhook**'s fields and JSON body becomes the link to the watch photo; off, it stays empty. In a **multipart** webhook with the file field, the photo goes as a file. Default: off. |
 
 ### Messages and calendars {#mensagens-e-agendas}
 
@@ -1675,7 +1675,7 @@ settings** (**Alerts** page), in the usual three levels (**This collection**, **
 | **Telegram** (the Telegram destination) | through the bot's `sendPhoto`: the photo, with the text in the caption; if the text goes over 1,024 characters, the caption carries only the title and the text comes right after. |
 | **E-mail** | attached to the message, with the watch's name. |
 | **Notification (Web Push)** | the notification's large image, on the devices that show images (Android and Chrome on the computer show it; the iPhone does not). |
-| **Webhook** | the photo's link in the `{imagem}` anchor of the fields or the JSON body (for example, the `photo` of a hand-made Telegram `sendPhoto`). |
+| **Webhook** | the photo's link in the `{imagem}` anchor of the fields or the JSON body (for example, the `photo` of a hand-made Telegram `sendPhoto`); in the **multipart** format, the photo itself, as a file in the **File field** (up to the **Maximum size**; larger than that, only the text goes). |
 
 Web Push and the webhook carry a **link**, not the photo: a public, signed address (`api.php?recurso=imagem&...`) that opens
 without login, is valid for **7 days** and shows only that photo. It needs the system address (**System › System

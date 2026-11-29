@@ -1,4 +1,4 @@
-<!-- origem: c2bd32d2fd17b051fc00fcf47fe6aad552da393d -->
+<!-- origem: 828c8b5e50d3e4faa9848658de4821969a345e44 -->
 <!-- parte 1 -->
 # ⌚ Relojoeiro — Relógios 2
 
@@ -486,6 +486,13 @@ configuration sur le serveur :
   destination Telegram. N'importe quelle autre passerelle (n8n, Home Assistant, votre propre adresse) marche pareil : le
   système envoie `{titulo}`, `{mensagem}` et `{imagem}` là où vous les avez mis, et considère l'envoi fait si la réponse est
   2xx. Les longs messages sont découpés en parties.
+- **Une passerelle qui accepte les pièces jointes** (votre propre intermédiaire Telegram, un n8n) : reçoit la photo comme
+  fichier. Dans le webhook, méthode `POST`, format **multipart**, le **Champ du fichier** avec le nom que la passerelle attend
+  (par exemple, `anexo`), la **Taille maximale du fichier** qu'elle accepte (par exemple, 2048 Ko), son jeton dans un
+  **en-tête** (enregistré chiffré) et, dans chaque champ, **quand** il part : **toujours** (le destinataire), **seulement avec
+  le fichier** (le type de pièce jointe, la légende avec `{mensagem}`) ou **seulement sans le fichier** (le texte habituel).
+  Avec `imagem_webhook` activée et la montre avec une photo, une requête part avec la photo et ses champs ; sans photo, ou
+  au-delà de la limite, seul le texte part.
 - **E-mail :** le serveur SMTP dans le `config.php` (`SMTP_HOST`, le port, la sécurité, l'utilisateur et le mot de passe ;
   sur Gmail et Outlook, un mot de passe d'application) et l'`EMAIL_REMETENTE` ; ou `EMAIL_METODO = "mail"`, avec un sendmail
   sur le serveur. Avec les `IMAP_*`, chaque e-mail envoyé reçoit une copie dans Envoyés. Le master le teste sur la page **Système**,
@@ -569,6 +576,10 @@ rien. Dans une base sans ces colonnes, elle n'apparaît même pas.
 **La destination Telegram (v70).** Ajoute le type de destination `telegram` et la table `destino_telegram` (le chat et le
 jeton du bot, chiffré). Les destinations existantes, y compris un Telegram fait comme webhook, restent telles quelles. Les
 options de la photo dans les messages n'ont pas besoin de table : elles naissent désactivées aux trois niveaux.
+
+**Le webhook avec fichier (v71).** Ajoute au webhook le format `multipart`, le champ du fichier et sa taille maximale, et à
+chaque champ du webhook le **quand** (toujours, seulement avec le fichier, seulement sans lui). Les webhooks existants restent
+pareils : les champs, toujours, et aucun fichier.
 
 Le `schema.sql` et chaque migration sont **un seul fichier pour les quatre bases** : la structure (`CREATE TABLE`,
 `ALTER TABLE`) est écrite dans le dialecte de MySQL, et le [`banco.php`](banco.php) la traduit pour Postgres, SQLite et

@@ -2323,13 +2323,22 @@
  *     destinos[].webhook             o que é do webhook (null nos outros tipos)
  *     destinos[].webhook.metodo      GET, POST ou PUT
  *     destinos[].webhook.url         o endereço
- *     destinos[].webhook.formato     como a mensagem vai: query (na URL), form (formulário) ou json
+ *     destinos[].webhook.formato     como a mensagem vai: query (na URL), form (formulário), json ou multipart (formulário com arquivo: a
+ *                                    foto do relógio no campo do arquivo)
+ *     destinos[].webhook.arquivo_campo
+ *                                    no multipart: o campo em que a foto do relógio vai como arquivo, com a imagem_webhook ligada; null:
+ *                                    nenhum arquivo
+ *     destinos[].webhook.arquivo_max_kb
+ *                                    o maior arquivo que a ponte aceita, em KB (maior que isso, a mensagem vai sem ele); 0: sem limite
  *     destinos[].webhook.corpo_json  o corpo JSON próprio, com {titulo}, {mensagem} e {imagem} (null: os campos viram o objeto)
  *     destinos[].webhook.campos[]    os campos do pedido
  *     destinos[].webhook.campos[].nome
  *                                    o nome do campo
  *     destinos[].webhook.campos[].valor
  *                                    o valor, com {titulo}, {mensagem} e {imagem} (o link da foto do relógio, com a imagem_webhook ligada)
+ *     destinos[].webhook.campos[].quando
+ *                                    quando o campo vai: sempre, com_arquivo (só quando a foto vai como arquivo: o tipo do anexo, a
+ *                                    legenda) ou sem_arquivo (só quando ela não vai)
  *     destinos[].webhook.cabecalhos[]
  *                                    os cabeçalhos do pedido (o valor fica cifrado no banco e nunca sai)
  *     destinos[].webhook.cabecalhos[].nome
@@ -8051,13 +8060,22 @@
  *     destinos[].webhook             o que é do webhook (null nos outros tipos)
  *     destinos[].webhook.metodo      GET, POST ou PUT
  *     destinos[].webhook.url         o endereço
- *     destinos[].webhook.formato     como a mensagem vai: query (na URL), form (formulário) ou json
+ *     destinos[].webhook.formato     como a mensagem vai: query (na URL), form (formulário), json ou multipart (formulário com arquivo: a
+ *                                    foto do relógio no campo do arquivo)
+ *     destinos[].webhook.arquivo_campo
+ *                                    no multipart: o campo em que a foto do relógio vai como arquivo, com a imagem_webhook ligada; null:
+ *                                    nenhum arquivo
+ *     destinos[].webhook.arquivo_max_kb
+ *                                    o maior arquivo que a ponte aceita, em KB (maior que isso, a mensagem vai sem ele); 0: sem limite
  *     destinos[].webhook.corpo_json  o corpo JSON próprio, com {titulo}, {mensagem} e {imagem} (null: os campos viram o objeto)
  *     destinos[].webhook.campos[]    os campos do pedido
  *     destinos[].webhook.campos[].nome
  *                                    o nome do campo
  *     destinos[].webhook.campos[].valor
  *                                    o valor, com {titulo}, {mensagem} e {imagem} (o link da foto do relógio, com a imagem_webhook ligada)
+ *     destinos[].webhook.campos[].quando
+ *                                    quando o campo vai: sempre, com_arquivo (só quando a foto vai como arquivo: o tipo do anexo, a
+ *                                    legenda) ou sem_arquivo (só quando ela não vai)
  *     destinos[].webhook.cabecalhos[]
  *                                    os cabeçalhos do pedido (o valor fica cifrado no banco e nunca sai)
  *     destinos[].webhook.cabecalhos[].nome

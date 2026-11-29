@@ -1,4 +1,4 @@
-<!-- origem: aaffc399c23fe3ad615c9b060f65a1dab2a79512 -->
+<!-- origem: a11a9983e25c3300ff5ed261620a71ae8304a9d3 -->
 
 ## L'idée centrale : le système ne sait rien des montres {#a-ideia-central-o-sistema-não-sabe-nada-de-relógios}
 
@@ -1684,7 +1684,7 @@ En haut de la page **Alertes**, le cadre **Réglages des alertes** contient les 
 | **Photo de la montre dans les messages Telegram** (`imagem_telegram`) | activée, chaque message qui part par une destination **Telegram** emporte la photo de sa montre, avec le texte en légende. Par défaut : désactivée. Voir [La photo de la montre dans les messages](#a-foto-do-relógio-nas-mensagens). |
 | **Photo de la montre dans les e-mails (en pièce jointe)** (`imagem_email`) | activée, chaque e-mail d'une destination **e-mail** emporte la photo de la montre en pièce jointe. Par défaut : désactivée. |
 | **Photo de la montre dans les notifications (Web Push)** (`imagem_push`) | activée, la notification **Web Push** affiche la photo de la montre en grand, sur les appareils qui affichent les images. Par défaut : désactivée. |
-| **Photo de la montre dans les webhooks (le lien dans l’ancre {imagem})** (`imagem_webhook`) | activée, l'ancre `{imagem}` des champs et du corps JSON d'un **webhook** devient le lien de la photo de la montre ; désactivée, elle reste vide. Par défaut : désactivée. |
+| **Photo de la montre dans les webhooks (le lien dans l’ancre {imagem})** (`imagem_webhook`) | activée, l'ancre `{imagem}` des champs et du corps JSON d'un **webhook** devient le lien de la photo de la montre ; désactivée, elle reste vide. Dans un webhook **multipart** avec le champ du fichier, la photo part comme fichier. Par défaut : désactivée. |
 
 ### Messages et agendas {#mensagens-e-agendas}
 
@@ -1725,7 +1725,7 @@ d’usine.
 | **Telegram** (la destination Telegram) | par le `sendPhoto` du bot : la photo, avec le texte en légende ; si le texte dépasse 1 024 caractères, la légende ne porte que le titre et le texte suit aussitôt. |
 | **E-mail** | en pièce jointe du message, avec le nom de la montre. |
 | **Notification (Web Push)** | la grande image de la notification, sur les appareils qui affichent les images (Android et Chrome sur ordinateur l’affichent ; l’iPhone, non). |
-| **Webhook** | le lien de la photo dans l’ancre `{imagem}` des champs ou du corps JSON (par exemple, le `photo` d’un `sendPhoto` de Telegram fait à la main). |
+| **Webhook** | le lien de la photo dans l’ancre `{imagem}` des champs ou du corps JSON (par exemple, le `photo` d’un `sendPhoto` de Telegram fait à la main) ; au format **multipart**, la photo elle-même, comme fichier dans le **Champ du fichier** (jusqu’à la **Taille maximale** ; au-delà, seul le texte part). |
 
 Le Web Push et le webhook emportent un **lien**, pas la photo : une adresse publique et signée (`api.php?recurso=imagem&...`)
 qui s’ouvre sans connexion, vaut **7 jours** et ne montre que cette photo. Elle demande l’adresse du système (**Système ›

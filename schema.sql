@@ -1349,24 +1349,28 @@ CREATE TABLE destino (
     CONSTRAINT ck_destino_ativo CHECK (ativo IN (0, 1))
 ) ENGINE=InnoDB;
 
--- o webhook: o método, o endereço e como a mensagem vai (na URL, como formulário ou como JSON)
+-- o webhook: o método, o endereço e como a mensagem vai (na URL, como formulário, como JSON ou como formulário com arquivo)
 CREATE TABLE destino_webhook (
     destino_id  INT PRIMARY KEY,
     metodo      ENUM('GET','POST','PUT') NOT NULL DEFAULT 'GET',
     url         VARCHAR(1000) NOT NULL,
-    formato     ENUM('query','form','json') NOT NULL DEFAULT 'query',
+    formato     ENUM('query','form','json','multipart') NOT NULL DEFAULT 'query',
     corpo_json  TEXT NULL,                          -- só no json: o modelo do corpo (vazio: os campos viram o objeto)
+    arquivo_campo  VARCHAR(80) NULL,                -- só no multipart: o campo em que a foto do relógio vai (vazio: nenhum)
+    arquivo_max_kb INT NOT NULL DEFAULT 0,          -- o maior arquivo que a ponte aceita, em KB (0: sem limite)
     FOREIGN KEY (destino_id) REFERENCES destino(id) ON DELETE CASCADE,
     CONSTRAINT ck_destino_webhook_url CHECK (url LIKE 'http%'),
     CONSTRAINT ck_destino_webhook_get CHECK (metodo <> 'GET' OR formato = 'query')
 ) ENGINE=InnoDB;
 
--- os campos que o webhook manda (cada valor é um modelo, com os marcadores e {titulo} e {mensagem})
+-- os campos que o webhook manda (cada valor é um modelo, com os marcadores e {titulo}, {mensagem} e {imagem}); quando:
+-- sempre, com_arquivo (só quando a foto vai como arquivo) ou sem_arquivo (só quando não vai)
 CREATE TABLE destino_webhook_campo (
     destino_id  INT NOT NULL,
     nome        VARCHAR(80) NOT NULL,
     valor       TEXT NOT NULL,
     ordem       INT NOT NULL DEFAULT 0,
+    quando      ENUM('sempre','com_arquivo','sem_arquivo') NOT NULL DEFAULT 'sempre',
     PRIMARY KEY (destino_id, nome),
     FOREIGN KEY (destino_id) REFERENCES destino_webhook(destino_id) ON DELETE CASCADE,
     CONSTRAINT ck_destino_webhook_campo_nome CHECK (TRIM(nome) <> '')

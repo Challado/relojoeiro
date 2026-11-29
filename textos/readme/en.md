@@ -1,4 +1,4 @@
-<!-- origem: c2bd32d2fd17b051fc00fcf47fe6aad552da393d -->
+<!-- origem: 828c8b5e50d3e4faa9848658de4821969a345e44 -->
 <!-- parte 1 -->
 # ⌚ Relojoeiro — Relógios 2
 
@@ -471,9 +471,15 @@ on the server:
   database; left blank, it keeps the stored one). It sends the title in bold and the text, in parts when it is long, and the
   watch photo when `imagem_telegram` is on. Telegram also works as a **webhook** (the old way, which still works): method
   `GET` or `POST`, address `https://api.telegram.org/bot<token>/sendMessage`, the fields `chat_id` = the number and `text` =
-  `{mensagem}`; but the webhook sends only the text, and the photo needs the Telegram destination. Any other bridge (n8n,
+  `{mensagem}`; but that webhook sends only the text, and the photo needs the Telegram destination. Any other bridge (n8n,
   Home Assistant, your own address) works the same: the system sends `{titulo}`, `{mensagem}` and `{imagem}` where you put
   them, and considers it sent if the response is 2xx. Long messages are split into parts.
+- **A bridge that accepts attachments** (your own Telegram intermediary, an n8n): receives the photo as a file. In the
+  webhook, method `POST`, the **multipart** format, the **File field** with the name the bridge expects (for example,
+  `anexo`), the **Maximum file size** it accepts (for example, 2048 KB), its token in a **header** (stored encrypted) and, in
+  each field, **when** it goes: **always** (the recipient), **only with the file** (the attachment type, the caption with
+  `{mensagem}`) or **only without the file** (the usual text). With `imagem_webhook` on and the watch having a photo, one
+  request goes with the photo and its fields; without a photo, or larger than the limit, only the text goes.
 - **E-mail:** the SMTP server in `config.php` (`SMTP_HOST`, the port, the security, the user and the password; on Gmail and
   Outlook, an app password) and the `EMAIL_REMETENTE`; or `EMAIL_METODO = "mail"`, with a sendmail on the server. With
   `IMAP_*`, each e-mail sent gets a copy in Sent. The master tests it on the **System** page, under **E-mail server**: the box shows what the system read from `config.php` (the method, the sender, SMTP, IMAP and POP; the passwords only as *set* or not) and points out what is wrong or missing (no `EMAIL_METODO`, a port that does not match the security, an empty password, PHP without `openssl`...). **Test the connections** signs in to SMTP, to IMAP (and checks the Sent folder) and to POP without sending anything; **Send a test e-mail** really sends one to the address you type. Then come the result of each part and the **conversation with the servers**, line by line (without the password), to find where it stopped.
@@ -546,6 +552,10 @@ even appear.
 **The Telegram destination (v70).** Adds the `telegram` destination type and the `destino_telegram` table (the chat and the
 bot token, encrypted). The existing destinations, including a Telegram set up as a webhook, stay as they are. The options
 for the photo in messages need no table: they start off in the three levels.
+
+**The webhook with a file (v71).** Adds to the webhook the `multipart` format, the file field and its maximum size, and to
+each webhook field the **when** (always, only with the file, only without it). The existing webhooks stay the same: the
+fields, always, and no file.
 
 `schema.sql` and each migration are **a single file for the four databases**: the structure (`CREATE TABLE`, `ALTER TABLE`) is
 written in MySQL's dialect, and [`banco.php`](banco.php) translates it to Postgres, SQLite and Firebird (`AUTO_INCREMENT`,

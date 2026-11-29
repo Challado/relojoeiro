@@ -9,9 +9,10 @@ aoGravar = function (form, res, dados) {
 };
 
 function camposWebhook(w, id) {
-  var linhaCampo = function (n, v) {
+  var linhaCampo = function (n, v, q) {
     return el("tr", {}, el("td", {}, el("input", {"name": "campo_nome[]", "value": n, "placeholder": t("nome"), "aria-label": t("Nome do campo")}))
-      + el("td", {}, el("input", {"name": "campo_valor[]", "value": v, "placeholder": fixo("{mensagem}"), "aria-label": t("Valor do campo")})));
+      + el("td", {}, el("input", {"name": "campo_valor[]", "value": v, "placeholder": fixo("{mensagem}"), "aria-label": t("Valor do campo")}))
+      + el("td", {}, el("select", {"name": "campo_quando[]", "aria-label": t("Quando o campo vai")}, opcoesDaLista("destino_campo_quando", q || "sempre"))));
   };
   var linhaCab = function (c) {
     return el("tr", {}, el("td", {}, el("input", {"name": "cabecalho_nome[]", "value": c ? c.nome : "", "placeholder": fixo("Authorization"), "aria-label": t("Nome do cabeçalho")}))
@@ -22,7 +23,12 @@ function camposWebhook(w, id) {
     + parCampo(t("Endereço"), el("input", {"type": "url", "name": "url", "value": w.url, "required": true, "placeholder": fixo("https://api.telegram.org/bot.../sendMessage")}), "largo")
     + parCampo(t("A mensagem vai"), el("select", {"name": "formato"}, opcoesDaLista("destino_formato", w.formato)))
     + el("div", {"class": "sub-bloco"}, el("h4", {}, t("Campos")) + el("p", {"class": "nota"}, t("Cada valor pode usar {titulo}, {mensagem} (a mensagem já montada pelo modelo) e {imagem} (o link da foto do relógio, com a foto ligada nos Ajustes dos avisos; senão, vazio).")) + el("table", {"class": "compacta"}, el("tbody", {},
-      w.campos.map(function (c) { return linhaCampo(c.nome, c.valor); }).join("") + linhaCampo("", "") + linhaCampo("", ""))))
+      w.campos.map(function (c) { return linhaCampo(c.nome, c.valor, c.quando); }).join("") + linhaCampo("", "") + linhaCampo("", ""))))
+    // o arquivo (formato multipart): a foto do relógio vai nesse campo, com a imagem_webhook ligada (Ajustes dos avisos)
+    + el("div", {"class": "sub-bloco"}, el("h4", {}, t("Arquivo (formato multipart)"))
+      + el("p", {"class": "nota"}, t("Com a foto ligada nos Ajustes dos avisos, a foto do relógio vai como arquivo neste campo (vazio: nenhum arquivo). Maior que o tamanho máximo, a mensagem vai sem ela. Em cada campo acima, escolha quando ele vai: sempre, só com o arquivo (o tipo do anexo, a legenda) ou só sem ele (o texto de sempre)."))
+      + el("div", {"class": "campos"}, parCampo(t("Campo do arquivo"), el("input", {"name": "arquivo_campo", "value": w.arquivo_campo || "", "maxlength": "80", "placeholder": fixo("anexo")}))
+        + parCampo(t("Tamanho máximo do arquivo (KB; 0: sem limite)"), el("input", {"type": "number", "name": "arquivo_max_kb", "min": "0", "max": "102400", "value": String(w.arquivo_max_kb || 0)}))))
     + el("div", {"class": "sub-bloco"}, el("label", {"for": "cj-" + id}, el("h4", {}, t("Corpo JSON (opcional, só no formato JSON)")))
       + el("textarea", {"id": "cj-" + id, "name": "corpo_json", "rows": "3", "placeholder": fixo("{\"chat_id\": \"123\", \"text\": \"{mensagem}\"}")}, h(w.corpo_json || ""))
       + el("p", {"class": "nota"}, t("Vazio: os campos acima viram o objeto JSON. Os marcadores {titulo}, {mensagem} e {imagem} vão dentro das aspas.")))

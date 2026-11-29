@@ -1,4 +1,4 @@
-<!-- origem: aaffc399c23fe3ad615c9b060f65a1dab2a79512 -->
+<!-- origem: a11a9983e25c3300ff5ed261620a71ae8304a9d3 -->
 
 ## 核心理念：系统对手表一无所知 {#a-ideia-central-o-sistema-não-sabe-nada-de-relógios}
 
@@ -1063,7 +1063,7 @@ v51 会在新增读数、修正、删除和时段变更后重建测量，并保�
 | **Telegram 消息中的手表照片**（`imagem_telegram`） | 开启后，通过 **Telegram** 推送目标发出的每条消息都附带其手表的照片，正文放在说明文字中。默认：关闭。参见[消息中的手表照片](#a-foto-do-relógio-nas-mensagens)。 |
 | **电子邮件中的手表照片（附件）**（`imagem_email`） | 开启后，**电子邮件**推送目标的每封邮件都附带手表照片作为附件。默认：关闭。 |
 | **通知中的手表照片（Web Push）**（`imagem_push`） | 开启后，**Web Push** 通知会以大图显示手表照片，在能显示图片的设备上。默认：关闭。 |
-| **webhook 中的手表照片（链接在 {imagem} 锚点中）**（`imagem_webhook`） | 开启后，**webhook** 字段和 JSON 正文中的 `{imagem}` 锚点会变成手表照片的链接；关闭时为空。默认：关闭。 |
+| **webhook 中的手表照片（链接在 {imagem} 锚点中）**（`imagem_webhook`） | 开启后，**webhook** 字段和 JSON 正文中的 `{imagem}` 锚点会变成手表照片的链接；关闭时为空。在带文件字段的 **multipart** webhook 中，照片作为文件发送。默认：关闭。 |
 
 ### 消息与日历 {#mensagens-e-agendas}
 
@@ -1083,7 +1083,7 @@ v51 会在新增读数、修正、删除和时段变更后重建测量，并保�
 | **Telegram**（Telegram 推送目标） | 通过机器人的 `sendPhoto`：照片，正文放在说明文字中；如果正文超过 1024 个字符，说明文字中只放标题，正文紧接着发送。 |
 | **电子邮件** | 作为消息的附件，以手表名称命名。 |
 | **通知（Web Push）** | 通知中的大图，在能显示图片的设备上（Android 和电脑上的 Chrome 会显示；iPhone 不显示）。 |
-| **Webhook** | 字段或 JSON 正文中 `{imagem}` 锚点里的照片链接（例如手动配置的 Telegram `sendPhoto` 中的 `photo`）。 |
+| **Webhook** | 字段或 JSON 正文中 `{imagem}` 锚点里的照片链接（例如手动配置的 Telegram `sendPhoto` 中的 `photo`）；在 **multipart** 格式中，照片本身作为文件放入**文件字段**（不超过**最大大小**；超过时只发送正文）。 |
 
 Web Push 和 webhook 带的是**链接**，不是照片：一个公开且签名的地址（`api.php?recurso=imagem&...`），无需登录即可打开，有效期 **7 天**，只显示那一张照片。它需要系统地址（**系统 › 系统地址**）；没有系统地址，cron 无法生成链接，消息会不带照片发出。在**推送目标**页面，每个推送目标都会说明照片是否随之发送，**今天会发出什么**会显示是哪块手表。
 

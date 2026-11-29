@@ -151,8 +151,9 @@ function destinos($recarregar = false)
             if ($d["tipo"] === "webhook") {
                 $w = linha("SELECT * FROM destino_webhook WHERE destino_id = ?", [$id]);
                 $x["webhook"] = ["metodo" => $w["metodo"] ?? "GET", "url" => $w["url"] ?? "", "formato" => $w["formato"] ?? "query", "corpo_json" => $w["corpo_json"] ?? null,
-                    "campos" => array_map(function ($c) { return ["nome" => $c["nome"], "valor" => $c["valor"]]; },
-                        linhas("SELECT nome, valor FROM destino_webhook_campo WHERE destino_id = ? ORDER BY ordem, nome", [$id])),
+                    "arquivo_campo" => trim((string)($w["arquivo_campo"] ?? "")) !== "" ? (string)$w["arquivo_campo"] : null, "arquivo_max_kb" => (int)($w["arquivo_max_kb"] ?? 0),
+                    "campos" => array_map(function ($c) { return ["nome" => $c["nome"], "valor" => $c["valor"], "quando" => $c["quando"] ?? "sempre"]; },
+                        linhas("SELECT nome, valor, quando FROM destino_webhook_campo WHERE destino_id = ? ORDER BY ordem, nome", [$id])),
                     "cabecalhos" => array_map(function ($c) { return ["nome" => $c["nome"], "valor_cifrado" => $c["valor_cifrado"]]; },
                         linhas("SELECT nome, valor_cifrado FROM destino_webhook_cabecalho WHERE destino_id = ? ORDER BY nome", [$id]))];
             } elseif ($d["tipo"] === "email") {
@@ -364,7 +365,7 @@ function destino_enviar($dest, $texto, $titulo, $relogio_id = 0)
 {
     $foto = destino_foto($dest, $relogio_id);
     if ($dest["tipo"] === "webhook") {
-        return webhook_enviar($dest["webhook"], $texto, $titulo, $foto["link"] ?? "");
+        return webhook_enviar($dest["webhook"], $texto, $titulo, $foto["link"] ?? "", $foto);
     }
     if ($dest["tipo"] === "email") {
         return email_enviar($dest["email"]["para"], $titulo, $texto, dono_da_colecao(), $foto);
@@ -418,14 +419,8 @@ function telegram_enviar($t, $texto, $titulo, $foto = null)
         $inteira = $cabeca !== "" ? $cabeca . "\n\n" . implode("\n\n", $partes) : implode("\n\n", $partes);
         $cabe = count($partes) <= 1 && mb_strlen($inteira) <= 1024;
         $legenda = $cabe ? $inteira : $cabeca;
-        $limite = "----relojoeiro" . bin2hex(random_bytes(8));
-        $campo = function ($nome, $valor) use ($limite) {
-            return "--" . $limite . "\r\nContent-Disposition: form-data; name=\"" . $nome . "\"\r\n\r\n" . $valor . "\r\n";
-        };
-        $corpo = $campo("chat_id", (string)$t["chat_id"]) . ($legenda !== "" ? $campo("caption", $legenda) . $campo("parse_mode", "HTML") : "")
-            . "--" . $limite . "\r\nContent-Disposition: form-data; name=\"photo\"; filename=\"" . $foto["arquivo"] . "\"\r\nContent-Type: " . $foto["tipo"] . "\r\n\r\n"
-            . $foto["dados"] . "\r\n--" . $limite . "--\r\n";
-        $erro = $pedir("sendPhoto", $corpo, ["Content-Type: multipart/form-data; boundary=" . $limite]);
+        [$corpo, $tipo] = multipart_corpo(["chat_id" => (string)$t["chat_id"]] + ($legenda !== "" ? ["caption" => $legenda, "parse_mode" => "HTML"] : []), "photo", $foto);
+        $erro = $pedir("sendPhoto", $corpo, ["Content-Type: " . $tipo]);
         if ($erro !== "") {
             return [false, $erro];
         }
@@ -443,12 +438,42 @@ function telegram_enviar($t, $texto, $titulo, $foto = null)
     return [true, ""];
 }
 
+// O corpo de um formulário com arquivo (multipart/form-data): os campos (nome => valor) e, com $arquivo_campo e a foto
+// (destino_foto), o arquivo nesse campo. [o corpo, o Content-Type com o separador]
+function multipart_corpo($campos, $arquivo_campo = null, $foto = null)
+{
+    $limite = "----relojoeiro" . bin2hex(random_bytes(8));
+    $corpo = "";
+    foreach ($campos as $nome => $valor) {
+        $corpo .= "--" . $limite . "\r\nContent-Disposition: form-data; name=\"" . str_replace(["\"", "\r", "\n"], "", (string)$nome) . "\"\r\n\r\n" . $valor . "\r\n";
+    }
+    if ($arquivo_campo !== null && $arquivo_campo !== "" && $foto !== null) {
+        $corpo .= "--" . $limite . "\r\nContent-Disposition: form-data; name=\"" . str_replace(["\"", "\r", "\n"], "", (string)$arquivo_campo) . "\"; filename=\"" . $foto["arquivo"] . "\"\r\n"
+            . "Content-Type: " . $foto["tipo"] . "\r\n\r\n" . $foto["dados"] . "\r\n";
+    }
+    return [$corpo . "--" . $limite . "--\r\n", "multipart/form-data; boundary=" . $limite];
+}
+
+// A foto que o webhook manda como arquivo: só no formato multipart, com o campo do arquivo, e dentro do tamanho máximo que a
+// ponte aceita (arquivo_max_kb; 0: sem limite). null: a mensagem vai sem arquivo (os campos sem_arquivo no lugar dos com_arquivo)
+function webhook_arquivo($w, $foto)
+{
+    if ($foto === null || ($w["formato"] ?? "") !== "multipart" || trim((string)($w["arquivo_campo"] ?? "")) === "") {
+        return null;
+    }
+    $max = (int)($w["arquivo_max_kb"] ?? 0);
+    return $max > 0 && strlen((string)$foto["dados"]) > $max * 1024 ? null : $foto;
+}
+
 // O webhook: a mensagem longa vai em partes (o Telegram aceita uns 4.000 caracteres e a mensagem pode ir na URL): passando de
 // 3.000, quebra entre um bloco e outro, e cada parte é um pedido. Os campos (e o corpo JSON) são modelos com {titulo},
 // {mensagem} e {imagem} (o link público da foto do relógio, com a imagem_webhook ligada; senão, vazio). Os cabeçalhos vão
-// como estão (o valor é guardado cifrado)
-function webhook_enviar($w, $texto, $titulo, $imagem = "")
+// como estão (o valor é guardado cifrado). No formato multipart, com o campo do arquivo, a foto ($foto, destino_foto) vai
+// como arquivo na primeira parte (webhook_arquivo); cada campo vai conforme o quando dele: sempre, com_arquivo (só na parte
+// com a foto) ou sem_arquivo (só nas partes sem ela)
+function webhook_enviar($w, $texto, $titulo, $imagem = "", $foto = null)
 {
+    $arquivo = webhook_arquivo($w, $foto);
     $partes = [];
     $atual = "";
     foreach (explode("\n\n", $texto) as $bloco) {
@@ -465,11 +490,15 @@ function webhook_enviar($w, $texto, $titulo, $imagem = "")
     foreach ($w["cabecalhos"] as $c) {
         $cab[] = $c["nome"] . ": " . (string)segredo_abrir($c["valor_cifrado"]);
     }
-    foreach ($partes as $parte) {
+    foreach ($partes as $i => $parte) {
         $troca = ["{titulo}" => $titulo, "{mensagem}" => $parte, "{imagem}" => (string)$imagem];
+        $com_arquivo = $arquivo !== null && $i === 0;
         $campos = [];
         foreach ($w["campos"] as $c) {
-            $campos[$c["nome"]] = strtr((string)$c["valor"], $troca);
+            $quando = $c["quando"] ?? "sempre";
+            if ($quando === "sempre" || ($quando === "com_arquivo") === $com_arquivo) {
+                $campos[$c["nome"]] = strtr((string)$c["valor"], $troca);
+            }
         }
         $url = $w["url"];
         $corpo = null;
@@ -479,6 +508,9 @@ function webhook_enviar($w, $texto, $titulo, $imagem = "")
         } elseif ($w["formato"] === "form") {
             $corpo = http_build_query($campos);
             $cab_p[] = "Content-Type: application/x-www-form-urlencoded";
+        } elseif ($w["formato"] === "multipart") {
+            [$corpo, $tipo] = multipart_corpo($campos, $com_arquivo ? $w["arquivo_campo"] : null, $com_arquivo ? $arquivo : null);
+            $cab_p[] = "Content-Type: " . $tipo;
         } else {
             if (trim((string)$w["corpo_json"]) !== "") {
                 // dentro do JSON, o texto entra já escapado (sem as aspas: o modelo tem as aspas)

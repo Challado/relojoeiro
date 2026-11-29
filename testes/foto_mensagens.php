@@ -9,6 +9,9 @@
 //   - o e-mail: com a foto, multipart com a foto anexada (os bytes iguais); sem ela, só o texto;
 //   - o webhook: a âncora {imagem} com o link público da foto, que abre sem login e devolve a foto; a chave errada e o link
 //     vencido não abrem; desligada, a âncora fica vazia;
+//   - o webhook com arquivo (multipart, v71), como o intermediário do Telegram: o token no cabeçalho, a foto no campo do arquivo
+//     e os campos conforme o quando (com a foto, os com_arquivo; sem ela, os sem_arquivo); maior que o limite ou com a opção
+//     desligada, sem o arquivo; o multipart no GET, o campo do arquivo e o quando inválidos são recusados;
 //   - o Web Push: o link da foto no conteúdo cifrado (só com a opção ligada) e o sw.js que a mostra.
 if (PHP_SAPI !== "cli") {
     http_response_code(404);
@@ -36,7 +39,7 @@ function exigir_foto($ok, $mensagem)
 // o Telegram falso (e o destino do webhook): grava cada pedido (o caminho, o tipo e o corpo) numa linha JSON e responde ok
 file_put_contents($pasta . "/telegram.php", '<?php
 $corpo = file_get_contents("php://input");
-file_put_contents(' . var_export($pasta . "/telegram.log", true) . ', json_encode(["uri" => $_SERVER["REQUEST_URI"], "tipo" => $_SERVER["CONTENT_TYPE"] ?? "",
+file_put_contents(' . var_export($pasta . "/telegram.log", true) . ', json_encode(["uri" => $_SERVER["REQUEST_URI"], "tipo" => $_SERVER["CONTENT_TYPE"] ?? "", "token" => $_SERVER["HTTP_X_ALERTA_TOKEN"] ?? null,
     "corpo" => base64_encode($corpo), "post" => $_POST, "arquivos" => array_map(function ($f) { return ["nome" => $f["name"], "tipo" => $f["type"], "dados" => base64_encode(file_get_contents($f["tmp_name"]))]; }, $_FILES)]) . "\n", FILE_APPEND);
 header("Content-Type: application/json");
 echo json_encode(["ok" => true, "result" => ["message_id" => 1]]);
@@ -268,6 +271,45 @@ try {
     [$codigo] = $sem_login($base . "/api.php?recurso=foto&relogio=" . $rid);
     exigir_foto($codigo === 401, "A foto sem o link assinado devia continuar pedindo login: " . $codigo);
 
+    // ---- o webhook com arquivo (multipart), como o intermediário do Telegram (o alerta.php): o token no cabeçalho, a foto no
+    // campo anexo e os campos conforme o quando (com a foto: conteudo e tipo_anexo; sem ela: mensagem)
+    $alerta = ["recurso" => "destinos", "acao" => "salvar", "id" => 0, "tipo" => "webhook", "nome" => "Alerta", "url" => "http://127.0.0.1:" . $porta_tg . "/alerta.php",
+        "metodo" => "POST", "formato" => "multipart", "campo_nome" => ["destinatario", "mensagem", "conteudo", "tipo_anexo"], "campo_valor" => ["@usuario", "{mensagem}", "{mensagem}", "foto"],
+        "campo_quando" => ["sempre", "sem_arquivo", "com_arquivo", "com_arquivo"], "arquivo_campo" => "anexo", "arquivo_max_kb" => "2048",
+        "cabecalho_nome" => ["X-ALERTA-TOKEN"], "cabecalho_valor" => ["token-do-alerta-123"]];
+    foreach ([["metodo" => "GET"], ["arquivo_campo" => "anexo errado"], ["campo_quando" => ["sempre", "talvez", "sempre", "sempre"]], ["arquivo_max_kb" => "-1"]] as $ruim) {
+        $mal = $api(array_merge($alerta, $ruim), true);
+        exigir_foto(empty($mal["ok"]), "Aceitou o webhook com " . json_encode($ruim) . ": " . json_encode($mal));
+    }
+    $al = $api($alerta, true);
+    exigir_foto(!empty($al["ok"]), "Não criou o webhook com arquivo: " . json_encode($al));
+    $d = $destino("Alerta");
+    exigir_foto($d["webhook"]["formato"] === "multipart" && $d["webhook"]["arquivo_campo"] === "anexo" && $d["webhook"]["arquivo_max_kb"] === 2048
+        && array_column($d["webhook"]["campos"], "quando", "nome") === ["destinatario" => "sempre", "mensagem" => "sem_arquivo", "conteudo" => "com_arquivo", "tipo_anexo" => "com_arquivo"]
+        && strpos(json_encode($api(["recurso" => "destinos"])), "token-do-alerta-123") === false, "O webhook com arquivo lido: " . json_encode($d["webhook"]));
+    $pedidos_tg();
+    $api(["recurso" => "destinos", "acao" => "testar", "id" => (int)$al["id"], "qual" => "manha"], true);
+    $p = $pedidos_tg();
+    exigir_foto(count($p) === 1 && $p[0]["uri"] === "/alerta.php" && strpos($p[0]["tipo"], "multipart/form-data") === 0 && $p[0]["token"] === "token-do-alerta-123"
+        && array_keys($p[0]["post"]) === ["destinatario", "conteudo", "tipo_anexo"] && $p[0]["post"]["destinatario"] === "@usuario" && $p[0]["post"]["tipo_anexo"] === "foto"
+        && strpos($p[0]["post"]["conteudo"], "Seiko Ação 5") !== false && base64_decode($p[0]["arquivos"]["anexo"]["dados"] ?? "") === $png
+        && ($p[0]["arquivos"]["anexo"]["nome"] ?? "") === "Seiko-Acao-5.png", "Com a foto, o multipart devia levar o anexo e os campos com_arquivo: " . json_encode(array_map(function ($x) { unset($x["corpo"]); return $x; }, $p)));
+    // maior que o limite: vai sem o arquivo, com os campos sem_arquivo
+    sem_escopo(function () use ($rid) { sql("UPDATE foto SET dados = ? WHERE relogio_id = ?", [str_repeat("x", 3000), $rid]); });
+    $api(["recurso" => "destinos", "acao" => "salvar", "id" => (int)$al["id"], "arquivo_max_kb" => "2"], true);
+    $api(["recurso" => "destinos", "acao" => "testar", "id" => (int)$al["id"], "qual" => "manha"], true);
+    $p = $pedidos_tg();
+    sem_escopo(function () use ($rid, $png) { sql("UPDATE foto SET dados = ? WHERE relogio_id = ?", [$png, $rid]); });
+    exigir_foto(count($p) === 1 && $p[0]["arquivos"] === [] && array_keys($p[0]["post"]) === ["destinatario", "mensagem"],
+        "Maior que o limite, o multipart devia ir sem o arquivo e com os campos sem_arquivo: " . json_encode(array_map(function ($x) { unset($x["corpo"]); return $x; }, $p)));
+    // com a imagem_webhook desligada: sem o arquivo
+    $api(["recurso" => "destinos", "acao" => "salvar", "id" => (int)$al["id"], "arquivo_max_kb" => "2048"], true);
+    $api(["recurso" => "config", "acao" => "salvar", "imagem_webhook" => "0"], true);
+    $api(["recurso" => "destinos", "acao" => "testar", "id" => (int)$al["id"], "qual" => "manha"], true);
+    $p = $pedidos_tg();
+    exigir_foto(count($p) === 1 && $p[0]["arquivos"] === [] && array_keys($p[0]["post"]) === ["destinatario", "mensagem"] && strpos($p[0]["post"]["mensagem"], "Seiko") !== false,
+        "Com a imagem_webhook desligada, o multipart devia ir só com o texto: " . json_encode(array_map(function ($x) { unset($x["corpo"]); return $x; }, $p)));
+
     // ---- o Web Push: o link da foto no conteúdo, só com a imagem_push ligada; e o sw.js mostra a imagem
     $wp = $api(["recurso" => "destinos", "acao" => "salvar", "id" => 0, "tipo" => "webpush", "nome" => "Push"], true);
     exigir_foto(!empty($wp["ok"]), "Não criou o Web Push: " . json_encode($wp));
@@ -300,6 +342,6 @@ try {
     apagar_pasta($pasta);
 }
 if ($saida === 0) {
-    echo "A foto do relógio nas mensagens: o destino Telegram (o token cifrado, nunca devolvido) manda a foto pelo sendPhoto; o e-mail, anexada; o webhook, o link público e assinado (que vence); o Web Push, o link; nos três níveis, cada serviço com a sua opção.\n";
+    echo "A foto do relógio nas mensagens: o destino Telegram (o token cifrado, nunca devolvido) manda a foto pelo sendPhoto; o e-mail, anexada; o webhook, o link público e assinado (que vence) e, no multipart, a foto como arquivo (com o token, os campos de cada caso e o limite); o Web Push, o link; nos três níveis, cada serviço com a sua opção.\n";
 }
 exit($saida);

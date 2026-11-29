@@ -165,6 +165,7 @@ function destino_legivel($d)
         "foto" => ["opcao" => DESTINO_OPCAO_FOTO[$d["tipo"]], "ligada" => cfg(DESTINO_OPCAO_FOTO[$d["tipo"]]) === "1"]];
     if ($d["tipo"] === "webhook") {
         $x["webhook"] = ["metodo" => $d["webhook"]["metodo"], "url" => $d["webhook"]["url"], "formato" => $d["webhook"]["formato"], "corpo_json" => $d["webhook"]["corpo_json"],
+            "arquivo_campo" => $d["webhook"]["arquivo_campo"], "arquivo_max_kb" => $d["webhook"]["arquivo_max_kb"],
             "campos" => $d["webhook"]["campos"], "cabecalhos" => array_map(function ($c) { return ["nome" => $c["nome"], "preenchido" => (string)segredo_abrir($c["valor_cifrado"]) !== ""]; },
                 $d["webhook"]["cabecalhos"])];
     } elseif ($d["tipo"] === "email") {

@@ -5601,8 +5601,10 @@ function recebe_inicial($tabela, $id)
 // Destinos (página Destinos, recurso=destinos). Ações:
 //   salvar (id: 0 cria; nome, tipo (webhook, email, webpush, telegram; só ao criar), ativo (1 ou 0), idioma (vazio: o da coleção),
 //     modelo (a mensagem padrão); o webhook: metodo (GET, POST, PUT), url, formato (query: os campos na URL; form; json),
-//     corpo_json (só no json: o modelo do corpo; vazio: os campos viram o objeto), campo_nome[] e campo_valor[] (os campos, na
-//     ordem: a lista inteira), cabecalho_nome[] e cabecalho_valor[] (os cabeçalhos; o valor vazio mantém o guardado); o
+//     corpo_json (só no json: o modelo do corpo; vazio: os campos viram o objeto), campo_nome[], campo_valor[] e campo_quando[]
+//     (os campos, na ordem: a lista inteira; quando: sempre, com_arquivo ou sem_arquivo), arquivo_campo e arquivo_max_kb (no
+//     multipart: o campo em que a foto vai e o tamanho máximo dela), cabecalho_nome[] e cabecalho_valor[] (os cabeçalhos; o
+//     valor vazio mantém o guardado); o
 //     e-mail: para (um ou mais endereços, separados por vírgula); o Web Push: usuario_id (quem vê a coleção; sem ele, você); o
 //     Telegram: chat_id (o número do chat ou do grupo, ou o @canal) e token (o do bot, do @BotFather; guardado cifrado, nunca
 //     volta; vazio mantém o guardado);
@@ -5628,7 +5630,7 @@ function op_destinos($acao, $d)
         }
         $erros = array_merge($erros, recebe_erros($d, "destino", $id));
         if ($tipo === "webhook") {
-            $w = $atual["webhook"] ?? ["metodo" => "GET", "url" => "", "formato" => "query", "corpo_json" => null];
+            $w = $atual["webhook"] ?? ["metodo" => "GET", "url" => "", "formato" => "query", "corpo_json" => null, "arquivo_campo" => null, "arquivo_max_kb" => 0];
             $metodo = strtoupper((string)($d["metodo"] ?? $w["metodo"]));
             $url = trim((string)($d["url"] ?? $w["url"]));
             $formato = (string)($d["formato"] ?? $w["formato"]);
@@ -5642,6 +5644,21 @@ function op_destinos($acao, $d)
                 $erros[] = lista_fixa_recusa("formato", "destino_formato");
             } elseif ($metodo === "GET" && $formato !== "query") {
                 $erros[] = t("No GET, os campos vão na URL (formato query).");
+            }
+            // o arquivo (só no multipart): o campo em que a foto vai e o tamanho máximo que a ponte aceita
+            $arq_campo = trim((string)($d["arquivo_campo"] ?? ($w["arquivo_campo"] ?? "")));
+            $arq_max = trim((string)($d["arquivo_max_kb"] ?? (string)($w["arquivo_max_kb"] ?? 0)));
+            if ($arq_campo !== "" && preg_match("/^[A-Za-z0-9_.\[\]-]{1,80}\$/", $arq_campo) !== 1) {
+                $erros[] = t("O campo do arquivo: letras, números, _ . - [ ], até 80 caracteres (vazio: nenhum arquivo).");
+            }
+            if ($arq_max === "" || preg_match("/^[0-9]{1,6}\$/", $arq_max) !== 1 || (int)$arq_max > 102400) {
+                $erros[] = t("O tamanho máximo do arquivo: de 0 (sem limite) a 102400 KB.");
+            }
+            foreach ((array)($d["campo_quando"] ?? []) as $q) {
+                if ((string)$q !== "" && !lista_fixa_tem("destino_campo_quando", (string)$q)) {
+                    $erros[] = lista_fixa_recusa("campo_quando", "destino_campo_quando");
+                    break;
+                }
             }
             if (array_key_exists("corpo_json", $d) && trim((string)$d["corpo_json"]) !== ""
                 && json_decode(strtr((string)$d["corpo_json"], ["{titulo}" => "t", "{mensagem}" => "m", "{imagem}" => "i"]), true) === null) {
@@ -5694,22 +5711,25 @@ function op_destinos($acao, $d)
                     $cab_antes[$c["nome"]] = $c["valor_cifrado"];
                 }
                 if ($atual) {
-                    sql("UPDATE destino_webhook SET metodo = ?, url = ?, formato = ?, corpo_json = ? WHERE destino_id = ?",
-                        [$metodo, $url, $formato, $formato === "json" ? (array_key_exists("corpo_json", $d) ? (trim((string)$d["corpo_json"]) !== "" ? (string)$d["corpo_json"] : null) : $w["corpo_json"]) : null, $id]);
+                    sql("UPDATE destino_webhook SET metodo = ?, url = ?, formato = ?, corpo_json = ?, arquivo_campo = ?, arquivo_max_kb = ? WHERE destino_id = ?",
+                        [$metodo, $url, $formato, $formato === "json" ? (array_key_exists("corpo_json", $d) ? (trim((string)$d["corpo_json"]) !== "" ? (string)$d["corpo_json"] : null) : $w["corpo_json"]) : null,
+                            $arq_campo !== "" ? $arq_campo : null, (int)$arq_max, $id]);
                 } else {
-                    sql("INSERT INTO destino_webhook (destino_id, metodo, url, formato, corpo_json) VALUES (?, ?, ?, ?, ?)",
-                        [$id, $metodo, $url, $formato, $formato === "json" && trim((string)($d["corpo_json"] ?? "")) !== "" ? (string)$d["corpo_json"] : null]);
+                    sql("INSERT INTO destino_webhook (destino_id, metodo, url, formato, corpo_json, arquivo_campo, arquivo_max_kb) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                        [$id, $metodo, $url, $formato, $formato === "json" && trim((string)($d["corpo_json"] ?? "")) !== "" ? (string)$d["corpo_json"] : null,
+                            $arq_campo !== "" ? $arq_campo : null, (int)$arq_max]);
                 }
                 // os campos: a lista que veio (sem ela, os de antes; no destino novo, titulo e mensagem)
-                $campos = array_key_exists("campo_nome", $d) ? array_map(null, (array)$d["campo_nome"], (array)($d["campo_valor"] ?? []))
-                    : ($atual ? array_map(function ($c) { return [$c["nome"], $c["valor"]]; }, $atual["webhook"]["campos"]) : [["titulo", "{titulo}"], ["mensagem", "{mensagem}"]]);
+                $campos = array_key_exists("campo_nome", $d) ? array_map(null, (array)$d["campo_nome"], (array)($d["campo_valor"] ?? []), array_pad((array)($d["campo_quando"] ?? []), count((array)$d["campo_nome"]), "sempre"))
+                    : ($atual ? array_map(function ($c) { return [$c["nome"], $c["valor"], $c["quando"] ?? "sempre"]; }, $atual["webhook"]["campos"]) : [["titulo", "{titulo}", "sempre"], ["mensagem", "{mensagem}", "sempre"]]);
                 $ordem = 0;
                 $vistos = [];
-                foreach ($campos as [$cn, $cv]) {
+                foreach ($campos as [$cn, $cv, $cq]) {
                     $cn = trim((string)$cn);
                     if ($cn !== "" && !isset($vistos[$cn])) {
                         $vistos[$cn] = true;
-                        sql("INSERT INTO destino_webhook_campo (destino_id, nome, valor, ordem) VALUES (?, ?, ?, ?)", [$id, corta_texto($cn, 80), (string)$cv, ++$ordem]);
+                        sql("INSERT INTO destino_webhook_campo (destino_id, nome, valor, ordem, quando) VALUES (?, ?, ?, ?, ?)",
+                            [$id, corta_texto($cn, 80), (string)$cv, ++$ordem, lista_fixa_tem("destino_campo_quando", (string)$cq) ? (string)$cq : "sempre"]);
                     }
                 }
                 if (array_key_exists("cabecalho_nome", $d)) {

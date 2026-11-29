@@ -3,7 +3,8 @@
 // etiqueta (com fundo ou borda) partida em duas linhas, o texto cortado, o botão com o texto partido ("Abrir" numa linha, "foto"
 // na outra), irmãos sobrepostos, palavra ou número partido no meio ("R$ 11.757,85" letra por letra, a data "10/12/2024" em duas linhas: em
 // qualquer tamanho, do computador ao celular de 320px) e espaço vazio
-// aproveitável entre os cartões da Configuração. Abre os <details> e passa
+// aproveitável entre os cartões da Configuração e do Sistema (o vão entre cartões e a coluna inteira vazia à direita deles).
+// Abre os <details> e passa
 // por cada opção dos menus que mostram partes (o quadro Marcar).
 // Antes, deixa os dados do cenário "feios" de propósito (nomes longos, observação comprida, fotos: veja estressar); ESTRESSE=0
 // confere com os dados como estão.
@@ -313,6 +314,22 @@ function examinar(seletorRaiz) {
       }
     }
   }
+  // Colunas vazias no fim da linha, em toda grade de cartões (.config-grade: a Configuração, o Sistema, os Ajustes dos avisos e
+  // do rodízio, a prévia dos destinos): a grade abre mais colunas do que os cartões ocupam (o auto-fill com poucos cartões) e
+  // deixa à direita um vão do tamanho de uma coluna ou mais, em vez de os cartões ocuparem a largura.
+  for (const grade of raiz.querySelectorAll('.config-grade')) {
+    if (!visivel(grade)) continue;
+    const rg = grade.getBoundingClientRect();
+    const cs = getComputedStyle(grade);
+    const filhos = [...grade.children].filter(visivel).map(e => e.getBoundingClientRect()).filter(r => r.width > 0);
+    if (!filhos.length) continue;
+    const fimDireita = rg.right - parseFloat(cs.paddingRight || 0) - parseFloat(cs.borderRightWidth || 0);
+    const direita = Math.max(...filhos.map(r => r.right));
+    const menorLargura = Math.min(...filhos.map(r => r.width));
+    if (fimDireita - direita > Math.max(menorLargura * .9, 6 * parseFloat(getComputedStyle(document.documentElement).fontSize))) {
+      probs.push({tipo: 'colunas-vazias', det: Math.round(fimDireita - direita) + 'px vazios à direita dos cartões (uma coluna inteira sem cartão)', quem: nomear(grade)});
+    }
+  }
   // Cartões independentes: uma linha da grade não pode deixar uma coluna vazia até o cartão vizinho terminar.
   // O fim mais baixo da coluna é natural; o defeito é um vão interno em que o próximo cartão poderia começar antes.
   // As grades de cartões das páginas de configuração: a Configuração (#form-config) e o Sistema (os cartões, os parâmetros e o
@@ -542,6 +559,16 @@ async function conferirDetector(b) {
       || !espacos.some(x => x.quem.includes('#sistema-grade')) || !espacos.some(x => x.quem.includes('#sistema-par'))
       || espacos.some(x => /#compacta|#unica/.test(x.quem))) {
       throw new Error('O detector deve pegar vãos internos e sobras que comportam outro cartão (também nas grades da página Sistema, fora do #form-config), aceitando a distribuição compacta e a coluna única: ' + JSON.stringify(espacos.map(x => x.quem)));
+    }
+    // as colunas vazias no fim da linha: dois cartões numa grade que abre quatro colunas (o auto-fill) deixam duas vazias à
+    // direita; com o auto-fit, os dois ocupam a largura, e uma grade cheia também não reprova
+    const doisCartoes = '<section class="cartao-config" style="height:120px;margin:0">A</section><section class="cartao-config" style="height:200px;margin:0">B</section>';
+    await p.setContent('<div data-quadros><div class="config-grade" id="sobra" style="display:grid;width:1200px;gap:16px;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));align-items:start">' + doisCartoes + '</div>'
+      + '<div class="config-grade" id="ajustada" style="display:grid;width:1200px;gap:16px;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));align-items:start">' + doisCartoes + '</div>'
+      + '<div class="config-grade" id="cheia" style="display:grid;width:1200px;gap:16px;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));align-items:start">' + doisCartoes + doisCartoes + '</div></div>');
+    const vazias = (await p.evaluate(examinar)).filter(x => x.tipo === 'colunas-vazias');
+    if (!vazias.some(x => x.quem.includes('#sobra')) || vazias.some(x => /#ajustada|#cheia/.test(x.quem))) {
+      throw new Error('O detector deve pegar as colunas vazias à direita dos cartões (auto-fill com poucos cartões) e aceitar o auto-fit e a grade cheia: ' + JSON.stringify(vazias.map(x => x.quem)));
     }
     // o ⓘ de ajuda: embaixo do campo e sozinho numa linha são soltos; colado ao texto do rótulo (o campo desce) não
     const bi = '<button type="button" class="ajuda-i" data-ajuda="x" aria-label="Explicação" style="width:20px;height:20px;padding:0">ⓘ</button>';

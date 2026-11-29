@@ -1678,7 +1678,7 @@ Arriba en la página **Avisos**, el cuadro **Ajustes de los avisos** trae las op
 | **Foto del reloj en los mensajes de Telegram** (`imagem_telegram`) | activada, cada mensaje que sale por un destino **Telegram** lleva la foto de su reloj, con el texto en el pie. Predeterminado: desactivada. Vea [La foto del reloj en los mensajes](#la-foto-del-reloj-en-los-mensajes). |
 | **Foto del reloj en los correos (adjunta)** (`imagem_email`) | activada, cada correo de un destino de **correo** lleva la foto del reloj adjunta. Predeterminado: desactivada. |
 | **Foto del reloj en las notificaciones (Web Push)** (`imagem_push`) | activada, la notificación del **Web Push** muestra la foto del reloj grande, en los aparatos que muestran imagen. Predeterminado: desactivada. |
-| **Foto del reloj en los webhooks (el enlace en el ancla {imagem})** (`imagem_webhook`) | activada, el ancla `{imagem}` de los campos y del cuerpo JSON de un **webhook** se convierte en el enlace de la foto del reloj; desactivada, queda vacía. Predeterminado: desactivada. |
+| **Foto del reloj en los webhooks (el enlace en el ancla {imagem})** (`imagem_webhook`) | activada, el ancla `{imagem}` de los campos y del cuerpo JSON de un **webhook** se convierte en el enlace de la foto del reloj; desactivada, queda vacía. En un webhook **multipart** con el campo del archivo, la foto va como archivo. Predeterminado: desactivada. |
 
 ### Mensajes y calendarios
 
@@ -1718,7 +1718,7 @@ los avisos** (página **Avisos**), en los tres niveles de siempre (**Esta colecc
 | **Telegram** (el destino Telegram) | por el `sendPhoto` del bot: la foto, con el texto en el pie; si el texto pasa de 1.024 caracteres, el pie lleva solo el título y el texto viene justo después. |
 | **Correo** | adjunta al mensaje, con el nombre del reloj. |
 | **Notificación (Web Push)** | la imagen grande de la notificación, en los aparatos que muestran imagen (Android y Chrome en el ordenador la muestran; el iPhone, no). |
-| **Webhook** | el enlace de la foto en el ancla `{imagem}` de los campos o del cuerpo JSON (por ejemplo, el `photo` de un `sendPhoto` de Telegram hecho a mano). |
+| **Webhook** | el enlace de la foto en el ancla `{imagem}` de los campos o del cuerpo JSON (por ejemplo, el `photo` de un `sendPhoto` de Telegram hecho a mano); en el formato **multipart**, la propia foto, como archivo en el **Campo del archivo** (hasta el **Tamaño máximo**; mayor que eso, va solo el texto). |
 
 El Web Push y el webhook llevan un **enlace**, no la foto: una dirección pública y firmada (`api.php?recurso=imagem&...`) que
 abre sin login, vale **7 días** y muestra solo esa foto. Necesita la dirección del sistema (**Sistema › Dirección del
@@ -2538,9 +2538,15 @@ configuración en el servidor:
   mantiene el guardado). Manda el título en negrita y el texto, en partes cuando es largo, y la foto del reloj cuando la
   `imagem_telegram` está activada. Telegram también funciona como **webhook** (la forma de antes, que sigue valiendo): método
   `GET` o `POST`, dirección `https://api.telegram.org/bot<token>/sendMessage`, los campos `chat_id` = el número y `text` =
-  `{mensagem}`; pero el webhook manda solo el texto, y la foto pide el destino Telegram. Cualquier otro puente (n8n, Home
+  `{mensagem}`; pero ese webhook manda solo el texto, y la foto pide el destino Telegram. Cualquier otro puente (n8n, Home
   Assistant, su propia dirección) funciona igual: el sistema envía `{titulo}`, `{mensagem}` e `{imagem}` donde usted los puso,
   y lo da por enviado si la respuesta es 2xx. Los mensajes largos se dividen en partes.
+- **Un puente que acepta adjuntos** (su propio intermediario de Telegram, un n8n): recibe la foto como archivo. En el webhook,
+  método `POST`, formato **multipart**, el **Campo del archivo** con el nombre que el puente espera (por ejemplo, `anexo`), el
+  **Tamaño máximo del archivo** que acepta (por ejemplo, 2048 KB), su token en una **cabecera** (queda cifrado) y, en cada
+  campo, **cuándo** va: **siempre** (el destinatario), **solo con el archivo** (el tipo del adjunto, el pie con `{mensagem}`)
+  o **solo sin el archivo** (el texto de siempre). Con la `imagem_webhook` activada y el reloj con foto, va una petición con
+  la foto y sus campos; sin foto, o mayor que el límite, va solo el texto.
 - **Correo:** el servidor SMTP en el `config.php` (`SMTP_HOST`, el puerto, la seguridad, el usuario y la contraseña; en Gmail
   y en Outlook, una contraseña de aplicación) y el `EMAIL_REMETENTE`; o `EMAIL_METODO = "mail"`, con un sendmail en el
   servidor. Con el `IMAP_*`, cada correo enviado recibe una copia en Enviados. El master lo prueba en la página **Sistema**, en **Servidor
@@ -2623,6 +2629,10 @@ esas columnas ni aparece.
 **El destino Telegram (v70).** Añade el tipo de destino `telegram` y la tabla `destino_telegram` (el chat y el token del bot,
 cifrado). Los destinos que ya existen, incluido el Telegram hecho como webhook, siguen como están. Las opciones de la foto en
 los mensajes no necesitan tabla: nacen desactivadas en los tres niveles.
+
+**El webhook con archivo (v71).** Añade al webhook el formato `multipart`, el campo del archivo y su tamaño máximo, y a cada
+campo del webhook el **cuándo** (siempre, solo con el archivo, solo sin él). Los webhooks que ya existen siguen iguales: los
+campos, siempre, y ningún archivo.
 
 El `schema.sql` y cada migración son **un solo archivo para las cuatro bases**: la estructura (`CREATE TABLE`, `ALTER TABLE`)
 se escribe en el dialecto de MySQL, y el [`banco.php`](banco.php) la traduce para Postgres, SQLite y Firebird

@@ -155,16 +155,19 @@ function montarSistema(d, bk) {
       }).join("")), "largo")) : "")
     + (bk.pasta_ok ? el("form", {"data-recurso": "backup"}, el("input", {"type": "hidden", "name": "acao", "value": "fazer"}) + el("div", {"class": "botoes"}, el("button", {"class": "leve"}, t("Fazer uma cópia agora")))) : ""));
   // data-quadros: os cartões e os parâmetros em colunas pela altura de cada um (organizarQuadrosConfig, do api.js)
+  // os cinco cartões numa grade só (com poucos cartões em cada uma, duas grades deixavam colunas vazias numa tela larga): os
+  // campos do Endereço e cron e das Senhas ficam fora do formulário, mas gravam por ele (o atributo form, ligado depois de montar)
   var res = el("div", {"class": "titulo-secao"}, el("h1", {}, t("Sistema")) + ajudaBotao())
+    + el("div", {"class": "config-grade", "data-campos-de": "form-sistema"}, enderecos + senhas + quadroCron + sorteios + quadroServidor(d))
     + el("form", {"data-recurso": "config", "id": "form-sistema"}, el("input", {"type": "hidden", "name": "acao", "value": "salvar"})
-      + el("div", {"class": "config-grade"}, enderecos + senhas)
       // os parâmetros são muitos: o quadro na largura toda, com os campos em colunas
       + parametros
       + el("div", {"class": "barra-salvar"}, el("span", {"class": "nota"}, t("As mudanças desta página valem depois de salvar.")) + el("button", {}, t("Salvar"))))
-    + el("div", {"class": "config-grade"}, quadroCron + sorteios + quadroServidor(d))
     + copia
     + el("section", {"id": "sql", "class": "cartao-config"}, el("p", {"class": "nota"}, t("Lendo…")));
   porHtml(document.getElementById("sistema"), el("div", {"data-quadros": ""}, res));
+  // os campos do Endereço e cron e das Senhas gravam pelo formulário do Sistema (o Salvar da barra)
+  document.querySelectorAll("[data-campos-de=form-sistema] :is([name=url_sistema], [name=cron_espera_rodadas], [name^=senha_])").forEach(function (c) { c.setAttribute("form", "form-sistema"); });
   organizarQuadrosConfig();
   montarSql(null);
   if (window.location.hash) {

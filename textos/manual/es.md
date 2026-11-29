@@ -1,4 +1,4 @@
-<!-- origem: aaffc399c23fe3ad615c9b060f65a1dab2a79512 -->
+<!-- origem: a11a9983e25c3300ff5ed261620a71ae8304a9d3 -->
 
 ## La idea central: el sistema no sabe nada de relojes {#a-ideia-central-o-sistema-não-sabe-nada-de-relógios}
 
@@ -1629,7 +1629,7 @@ Arriba en la página **Avisos**, el cuadro **Ajustes de los avisos** trae las op
 | **Foto del reloj en los mensajes de Telegram** (`imagem_telegram`) | activada, cada mensaje que sale por un destino **Telegram** lleva la foto de su reloj, con el texto en el pie. Predeterminado: desactivada. Vea [La foto del reloj en los mensajes](#a-foto-do-relógio-nas-mensagens). |
 | **Foto del reloj en los correos (adjunta)** (`imagem_email`) | activada, cada correo de un destino de **correo** lleva la foto del reloj adjunta. Predeterminado: desactivada. |
 | **Foto del reloj en las notificaciones (Web Push)** (`imagem_push`) | activada, la notificación del **Web Push** muestra la foto del reloj grande, en los aparatos que muestran imagen. Predeterminado: desactivada. |
-| **Foto del reloj en los webhooks (el enlace en el ancla {imagem})** (`imagem_webhook`) | activada, el ancla `{imagem}` de los campos y del cuerpo JSON de un **webhook** se convierte en el enlace de la foto del reloj; desactivada, queda vacía. Predeterminado: desactivada. |
+| **Foto del reloj en los webhooks (el enlace en el ancla {imagem})** (`imagem_webhook`) | activada, el ancla `{imagem}` de los campos y del cuerpo JSON de un **webhook** se convierte en el enlace de la foto del reloj; desactivada, queda vacía. En un webhook **multipart** con el campo del archivo, la foto va como archivo. Predeterminado: desactivada. |
 
 ### Mensajes y calendarios {#mensagens-e-agendas}
 
@@ -1669,7 +1669,7 @@ los avisos** (página **Avisos**), en los tres niveles de siempre (**Esta colecc
 | **Telegram** (el destino Telegram) | por el `sendPhoto` del bot: la foto, con el texto en el pie; si el texto pasa de 1.024 caracteres, el pie lleva solo el título y el texto viene justo después. |
 | **Correo** | adjunta al mensaje, con el nombre del reloj. |
 | **Notificación (Web Push)** | la imagen grande de la notificación, en los aparatos que muestran imagen (Android y Chrome en el ordenador la muestran; el iPhone, no). |
-| **Webhook** | el enlace de la foto en el ancla `{imagem}` de los campos o del cuerpo JSON (por ejemplo, el `photo` de un `sendPhoto` de Telegram hecho a mano). |
+| **Webhook** | el enlace de la foto en el ancla `{imagem}` de los campos o del cuerpo JSON (por ejemplo, el `photo` de un `sendPhoto` de Telegram hecho a mano); en el formato **multipart**, la propia foto, como archivo en el **Campo del archivo** (hasta el **Tamaño máximo**; mayor que eso, va solo el texto). |
 
 El Web Push y el webhook llevan un **enlace**, no la foto: una dirección pública y firmada (`api.php?recurso=imagem&...`) que
 abre sin login, vale **7 días** y muestra solo esa foto. Necesita la dirección del sistema (**Sistema › Dirección del

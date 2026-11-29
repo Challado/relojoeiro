@@ -1327,6 +1327,7 @@ $MIGRACOES = [
     "v68" => ["migracao_v68.sql", tk("a próxima vistoria numa coluna própria da tabela dos relógios (Próxima vistoria, logo depois da Encostado, em Cadastros › Colunas): a vistoria sai da Próxima manutenção, do Em e do O que fazer, onde cobria a manutenção de verdade; a coluna aparece ou não como as outras (a lista Colunas da página Hoje), e some com a vistoria desligada"), "sistema.chave=migracao_v68", "migracao_v68_dados"],
     "v69" => ["migracao_v69.sql", tk("o reparo da v67 que se deu por aplicada antes de terminar (a versão antiga dela gravava a marca com colunas antigas do usuário ainda no banco): tira as regras e as colunas que sobraram (rodizio_ativo, rodizio_retomado_em e recupera_ontem), sem mexer nas preferências nem nas retomadas já migradas, e só se dá por feita com a estrutura conferida; num banco sem essas colunas ela nem aparece"), "php=migracao_v69_feita", "migracao_v69_dados"],
     "v70" => ["migracao_v70.sql", tk("o destino Telegram (o bot e o chat, com o token guardado cifrado), que manda o texto pelo bot e, com a foto ligada, a foto do relógio junto, com o texto na legenda; e a foto do relógio nas mensagens, ligada ou não para cada serviço (Telegram, e-mail, notificação do Web Push e webhook), em três níveis (padrão do sistema, preferência do usuário e escolha da coleção), de fábrica desligada"), "destino_telegram"],
+    "v71" => ["migracao_v71.sql", tk("o webhook com arquivo: o formato multipart (formulário com arquivo, no POST e no PUT), o campo em que a foto do relógio vai e o tamanho máximo dela, e em cada campo quando ele vai (sempre, só com o arquivo ou só sem ele); a ponte que aceita anexo, como o intermediário do Telegram, recebe a foto, não só o link"), "destino_webhook_campo.quando"],
 ];
 
 // O menos usado nas árvores que já existiam: as fórmulas dias_de_uso e menos_usado (as do modelo.json, no idioma da árvore) e o
@@ -5981,9 +5982,10 @@ function listas_fixas()
         // um aviso na escala inteligente e a data dele na agenda (avisos novo e alterar: escala e agenda)
         "aviso_escala" => ["nao" => t("não"), "uso" => t("no relógio do dia"), "sempre" => t("sempre")],
         "aviso_agenda" => ["janela" => t("só dentro da antecedência da agenda"), "sempre" => t("qualquer data")],
-        // o webhook de um destino de alertas (destinos salvar: metodo e formato)
+        // o webhook de um destino de alertas (destinos salvar: metodo, formato e campo_quando[])
         "destino_metodo" => ["GET" => "GET", "POST" => "POST", "PUT" => "PUT"],
-        "destino_formato" => ["query" => t("na URL (query)"), "form" => t("como formulário"), "json" => t("como JSON")],
+        "destino_formato" => ["query" => t("na URL (query)"), "form" => t("como formulário"), "json" => t("como JSON"), "multipart" => t("como formulário com arquivo (multipart)")],
+        "destino_campo_quando" => ["sempre" => t("sempre"), "com_arquivo" => t("só com o arquivo"), "sem_arquivo" => t("só sem o arquivo")],
         // a segurança da conexão do e-mail (conta smtp_salvar: seguranca)
         "email_seguranca" => ["tls" => t("TLS (STARTTLS)"), "ssl" => t("SSL (desde o começo)"), "nada" => t("sem criptografia")],
         // o papel de um usuário e a coleção de uma conta que o master cria (usuarios alterar: papel; usuarios salvar: colecao_nova)

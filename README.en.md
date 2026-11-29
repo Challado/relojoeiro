@@ -1684,7 +1684,7 @@ At the top of the **Alerts** page, the **Alert settings** box holds the alert op
 | **Watch photo in Telegram messages** (`imagem_telegram`) | on, each message that goes out through a **Telegram** destination carries the photo of its watch, with the text in the caption. Default: off. See [The watch photo in messages](#the-watch-photo-in-messages). |
 | **Watch photo in e-mails (attached)** (`imagem_email`) | on, each e-mail from an **e-mail** destination carries the watch photo attached. Default: off. |
 | **Watch photo in notifications (Web Push)** (`imagem_push`) | on, the **Web Push** notification shows the watch photo large, on the devices that show images. Default: off. |
-| **Watch photo in webhooks (the link in the {imagem} anchor)** (`imagem_webhook`) | on, the `{imagem}` anchor in a **webhook**'s fields and JSON body becomes the link to the watch photo; off, it stays empty. Default: off. |
+| **Watch photo in webhooks (the link in the {imagem} anchor)** (`imagem_webhook`) | on, the `{imagem}` anchor in a **webhook**'s fields and JSON body becomes the link to the watch photo; off, it stays empty. In a **multipart** webhook with the file field, the photo goes as a file. Default: off. |
 
 ### Messages and calendars
 
@@ -1723,7 +1723,7 @@ settings** (**Alerts** page), in the usual three levels (**This collection**, **
 | **Telegram** (the Telegram destination) | through the bot's `sendPhoto`: the photo, with the text in the caption; if the text goes over 1,024 characters, the caption carries only the title and the text comes right after. |
 | **E-mail** | attached to the message, with the watch's name. |
 | **Notification (Web Push)** | the notification's large image, on the devices that show images (Android and Chrome on the computer show it; the iPhone does not). |
-| **Webhook** | the photo's link in the `{imagem}` anchor of the fields or the JSON body (for example, the `photo` of a hand-made Telegram `sendPhoto`). |
+| **Webhook** | the photo's link in the `{imagem}` anchor of the fields or the JSON body (for example, the `photo` of a hand-made Telegram `sendPhoto`); in the **multipart** format, the photo itself, as a file in the **File field** (up to the **Maximum size**; larger than that, only the text goes). |
 
 Web Push and the webhook carry a **link**, not the photo: a public, signed address (`api.php?recurso=imagem&...`) that opens
 without login, is valid for **7 days** and shows only that photo. It needs the system address (**System › System
@@ -2541,9 +2541,15 @@ on the server:
   database; left blank, it keeps the stored one). It sends the title in bold and the text, in parts when it is long, and the
   watch photo when `imagem_telegram` is on. Telegram also works as a **webhook** (the old way, which still works): method
   `GET` or `POST`, address `https://api.telegram.org/bot<token>/sendMessage`, the fields `chat_id` = the number and `text` =
-  `{mensagem}`; but the webhook sends only the text, and the photo needs the Telegram destination. Any other bridge (n8n,
+  `{mensagem}`; but that webhook sends only the text, and the photo needs the Telegram destination. Any other bridge (n8n,
   Home Assistant, your own address) works the same: the system sends `{titulo}`, `{mensagem}` and `{imagem}` where you put
   them, and considers it sent if the response is 2xx. Long messages are split into parts.
+- **A bridge that accepts attachments** (your own Telegram intermediary, an n8n): receives the photo as a file. In the
+  webhook, method `POST`, the **multipart** format, the **File field** with the name the bridge expects (for example,
+  `anexo`), the **Maximum file size** it accepts (for example, 2048 KB), its token in a **header** (stored encrypted) and, in
+  each field, **when** it goes: **always** (the recipient), **only with the file** (the attachment type, the caption with
+  `{mensagem}`) or **only without the file** (the usual text). With `imagem_webhook` on and the watch having a photo, one
+  request goes with the photo and its fields; without a photo, or larger than the limit, only the text goes.
 - **E-mail:** the SMTP server in `config.php` (`SMTP_HOST`, the port, the security, the user and the password; on Gmail and
   Outlook, an app password) and the `EMAIL_REMETENTE`; or `EMAIL_METODO = "mail"`, with a sendmail on the server. With
   `IMAP_*`, each e-mail sent gets a copy in Sent. The master tests it on the **System** page, under **E-mail server**: the box shows what the system read from `config.php` (the method, the sender, SMTP, IMAP and POP; the passwords only as *set* or not) and points out what is wrong or missing (no `EMAIL_METODO`, a port that does not match the security, an empty password, PHP without `openssl`...). **Test the connections** signs in to SMTP, to IMAP (and checks the Sent folder) and to POP without sending anything; **Send a test e-mail** really sends one to the address you type. Then come the result of each part and the **conversation with the servers**, line by line (without the password), to find where it stopped.
@@ -2616,6 +2622,10 @@ even appear.
 **The Telegram destination (v70).** Adds the `telegram` destination type and the `destino_telegram` table (the chat and the
 bot token, encrypted). The existing destinations, including a Telegram set up as a webhook, stay as they are. The options
 for the photo in messages need no table: they start off in the three levels.
+
+**The webhook with a file (v71).** Adds to the webhook the `multipart` format, the file field and its maximum size, and to
+each webhook field the **when** (always, only with the file, only without it). The existing webhooks stay the same: the
+fields, always, and no file.
 
 `schema.sql` and each migration are **a single file for the four databases**: the structure (`CREATE TABLE`, `ALTER TABLE`) is
 written in MySQL's dialect, and [`banco.php`](banco.php) translates it to Postgres, SQLite and Firebird (`AUTO_INCREMENT`,

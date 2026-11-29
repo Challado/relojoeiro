@@ -20,6 +20,7 @@ const TELAS = [
   { url: 'avisos.php?editar=1&evento=1', seletor: 'select[name="agenda"]', lista: 'aviso_agenda' },
   { url: 'destinos.php', seletor: 'select[name="metodo"]', lista: 'destino_metodo' },
   { url: 'destinos.php', seletor: 'select[name="formato"]', lista: 'destino_formato' },
+  { url: 'destinos.php', seletor: 'select[name="campo_quando[]"]', lista: 'destino_campo_quando' },
   { url: 'conta.php', seletor: 'select[name="seguranca"]', lista: 'email_seguranca' },
   { url: 'conta.php', seletor: 'form[data-recurso="colecoes"] select[name="opcao"]', lista: 'colecao_comeca', sem: ['arvore'] },
   { url: 'usuarios.php', seletor: 'select[name="papel"]', lista: 'usuario_papel' },

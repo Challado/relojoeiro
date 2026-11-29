@@ -1375,7 +1375,9 @@ a.botao:hover { filter: brightness(1.08); }
 /* ---------- Configuração: quadros numa grade, cada um com a altura do que tem; em cada um, uma opção por linha, o rótulo
    à esquerda e o campo à direita (os de opção comprida, largos: o campo embaixo do rótulo); salvar numa barra presa no pé
    da tela ---------- */
-.config-grade { grid-template-columns: repeat(auto-fill, minmax(min(22rem, 100%), 1fr)); align-items: start; }
+/* auto-fit: a grade não abre colunas vazias à direita quando tem poucos cartões (dois quadros numa tela larga ocupavam 2 de
+   5 colunas); os cartões que há dividem a largura toda */
+.config-grade { grid-template-columns: repeat(auto-fit, minmax(min(22rem, 100%), 1fr)); align-items: start; }
 /* O navegador distribui os cartões nos espaços livres. O script mede a altura real de cada um, inclusive após mudar
    fonte, idioma ou largura; a ordem do documento e do foco continua a mesma. Sem a medição, vale a grade normal. */
 .config-grade.config-colunas, .parametros-sistema.config-colunas { grid-auto-rows: 4px; row-gap: 0; grid-auto-flow: dense; }
