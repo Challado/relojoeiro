@@ -1,4 +1,4 @@
-// Destinos: cada destino da coleção (webhook, e-mail, Web Push) num quadro, com a mensagem padrão, o que recebe e a prévia
+// Destinos: cada destino da coleção (webhook, e-mail, Web Push, Telegram) num quadro, com a mensagem padrão, o que recebe e a prévia
 // de hoje; e o quadro do destino novo. Lê e grava pela API (recurso=destinos).
 var recadoDestinos = "";
 
@@ -21,11 +21,11 @@ function camposWebhook(w, id) {
   return parCampo(t("Método"), el("select", {"name": "metodo"}, opcoesDaLista("destino_metodo", w.metodo)))
     + parCampo(t("Endereço"), el("input", {"type": "url", "name": "url", "value": w.url, "required": true, "placeholder": fixo("https://api.telegram.org/bot.../sendMessage")}), "largo")
     + parCampo(t("A mensagem vai"), el("select", {"name": "formato"}, opcoesDaLista("destino_formato", w.formato)))
-    + el("div", {"class": "sub-bloco"}, el("h4", {}, t("Campos")) + el("p", {"class": "nota"}, t("Cada valor pode usar {titulo} e {mensagem} (a mensagem já montada pelo modelo).")) + el("table", {"class": "compacta"}, el("tbody", {},
+    + el("div", {"class": "sub-bloco"}, el("h4", {}, t("Campos")) + el("p", {"class": "nota"}, t("Cada valor pode usar {titulo}, {mensagem} (a mensagem já montada pelo modelo) e {imagem} (o link da foto do relógio, com a foto ligada nos Ajustes dos avisos; senão, vazio).")) + el("table", {"class": "compacta"}, el("tbody", {},
       w.campos.map(function (c) { return linhaCampo(c.nome, c.valor); }).join("") + linhaCampo("", "") + linhaCampo("", ""))))
     + el("div", {"class": "sub-bloco"}, el("label", {"for": "cj-" + id}, el("h4", {}, t("Corpo JSON (opcional, só no formato JSON)")))
       + el("textarea", {"id": "cj-" + id, "name": "corpo_json", "rows": "3", "placeholder": fixo("{\"chat_id\": \"123\", \"text\": \"{mensagem}\"}")}, h(w.corpo_json || ""))
-      + el("p", {"class": "nota"}, t("Vazio: os campos acima viram o objeto JSON. Os marcadores {titulo} e {mensagem} vão dentro das aspas.")))
+      + el("p", {"class": "nota"}, t("Vazio: os campos acima viram o objeto JSON. Os marcadores {titulo}, {mensagem} e {imagem} vão dentro das aspas.")))
     + el("div", {"class": "sub-bloco"}, el("h4", {}, t("Cabeçalhos")) + el("p", {"class": "nota"}, t("Guardados cifrados (podem ter um token); nunca voltam para a tela.")) + el("table", {"class": "compacta"}, el("tbody", {},
       w.cabecalhos.map(linhaCab).join("") + linhaCab(null))));
 }
@@ -40,6 +40,11 @@ function quadroDestino(x, d) {
       + (d.email.configurado ? el("p", {"class": "nota"}, d.email.proprio ? t("Os e-mails desta coleção saem pelo servidor de e-mail próprio do dono dela (Minha conta), de {1}.", {1: h(d.email.remetente)})
         : t("Os e-mails desta coleção saem pelo servidor do sistema, de {1}. O dono dela pode usar o servidor dele (o Gmail, o Outlook) em Minha conta.", {1: h(d.email.remetente)}))
         : el("p", {"class": "alerta-cron"}, t("O envio de e-mail não está configurado no servidor (EMAIL_METODO no config.php) nem o dono desta coleção tem um servidor próprio (Minha conta): nada sai por aqui até lá.")));
+  } else if (x.tipo === "telegram") {
+    tipoCampos = parCampo(t("Chat (o número ou o @canal)"), el("input", {"name": "chat_id", "value": x.telegram.chat_id, "required": true, "maxlength": "64", "placeholder": fixo("123456789")}))
+      + parCampo(t("Token do bot"), el("input", {"type": "password", "name": "token", "value": "", "autocomplete": "off",
+        "placeholder": x.telegram.token_preenchido ? t("(guardado; vazio mantém)") : fixo("123456789:AAH...")}), "largo")
+      + el("p", {"class": "nota"}, t("O token é o que o @BotFather dá ao criar o bot; fica guardado cifrado e nunca volta para a tela. O chat: o número da conversa com o bot, do grupo (começa com -100) ou o @ do canal (com o bot como administrador)."));
   } else {
     tipoCampos = parCampo(t("Para os aparelhos de"), el("select", {"name": "usuario_id"}, d.usuarios.map(function (u) {
       return el("option", {"value": u.id, "selected": x.webpush.usuario_id === u.id}, h(u.login));
@@ -66,10 +71,14 @@ function quadroDestino(x, d) {
       + el("input", {"type": "hidden", "name": "qual", "value": q}) + el("button", {"class": "leve"}, {"texto": t("Mandar um teste"), "manha": t("Mandar a da manhã agora"), "noite": t("Mandar a da noite agora")}[q]));
   }).join(" ") + " " + el("form", {"data-recurso": "destinos", "class": "inline"},
     el("input", {"type": "hidden", "name": "acao", "value": "excluir"}) + el("input", {"type": "hidden", "name": "id", "value": id}) + el("button", {"class": "leve discreto"}, t("Excluir"))));
-  var previa = el("div", {"class": "config-grade"}, el("div", {"class": "previa-msg"}, el("h4", {}, t("De manhã, hoje")) + el("pre", {}, x.previa.manha !== "" ? h(x.previa.manha) : t("(nada a enviar)")))
-    + el("div", {"class": "previa-msg"}, el("h4", {}, t("À noite, hoje")) + el("pre", {}, x.previa.noite !== "" ? h(x.previa.noite) : t("(nada a enviar)"))));
+  // a foto que vai junto (a opção do tipo do destino, nos Ajustes dos avisos): a API diz de qual relógio
+  var comFoto = function (f) { return f ? el("p", {"class": "nota"}, t("Com a foto de {1}.", {1: h(f.relogio)})) : ""; };
+  var previa = el("div", {"class": "config-grade"}, el("div", {"class": "previa-msg"}, el("h4", {}, t("De manhã, hoje")) + el("pre", {}, x.previa.manha !== "" ? h(x.previa.manha) : t("(nada a enviar)")) + comFoto(x.previa.manha_foto))
+    + el("div", {"class": "previa-msg"}, el("h4", {}, t("À noite, hoje")) + el("pre", {}, x.previa.noite !== "" ? h(x.previa.noite) : t("(nada a enviar)")) + comFoto(x.previa.noite_foto)));
+  var notaFoto = el("p", {"class": "nota"}, (x.foto.ligada ? t("A foto do relógio vai junto com as mensagens deste destino.") : t("A foto do relógio não vai com as mensagens deste destino."))
+    + " " + el("a", {"href": "avisos.php#ajustes-avisos"}, t("Mudar nos Ajustes dos avisos")));
   return el("section", {"class": "cartao-config" + (x.ativo ? "" : " inativo"), "id": "destino-" + id}, el("h2", {}, h(x.nome) + " " + el("span", {"class": "nota"}, h(x.tipo_nome)))
-    + form + el("h3", {}, t("Como sai hoje")) + previa + acoes);
+    + form + el("h3", {}, t("Como sai hoje")) + notaFoto + previa + acoes);
 }
 
 function carregarDestinos() {
@@ -91,6 +100,8 @@ function carregarDestinos() {
         + el("label", {}, t("Nome {1}", {1: el("input", {"name": "nome", "required": true, "maxlength": "80", "placeholder": fixo("Telegram")})}))
         + el("label", {"data-sub": "webhook"}, t("Endereço do webhook {1}", {1: el("input", {"type": "url", "name": "url", "placeholder": fixo("https://...")})}))
         + el("label", {"data-sub": "email", "hidden": true}, t("Para {1}", {1: el("input", {"name": "para", "placeholder": t("voce@exemplo.com")})}))
+        + el("label", {"data-sub": "telegram", "hidden": true}, t("Chat {1}", {1: el("input", {"name": "chat_id", "maxlength": "64", "placeholder": fixo("123456789")})}))
+        + el("label", {"data-sub": "telegram", "hidden": true}, t("Token do bot {1}", {1: el("input", {"type": "password", "name": "token", "autocomplete": "off", "placeholder": fixo("123456789:AAH...")})}))
         + el("div", {"class": "botoes"}, el("button", {}, t("Criar")))));
     document.getElementById("destinos").innerHTML = res;
   });

@@ -16,6 +16,8 @@
 //   grupo: rotina (Rotina do dia), rodizio (Rodízio), limites (Limites e contas), avisos (Avisos), telas (Telas). A página de
 //   cada grupo: a Configuração (rotina, limites e telas), Rodízio › Ajustes do rodízio (rodizio) e Avisos (avisos), sempre
 //   nos três níveis (as abas Esta coleção, Minhas coleções e Sistema)
+// imagem_<serviço>: a foto do relógio da mensagem (o do primeiro item que o destino recebe: o do dia de manhã, o de amanhã à
+// noite, o do aviso na hora) vai junto pelos destinos daquele tipo (alertas.php, destino_foto)
 // O padrão de fábrica é o que vale quando nenhum nível escolheu. gasto_motor e documentos_copia têm o valor "individual"
 // (conforme o relógio, o grupo e o arquivo): o cfg() o devolve como vazio, o que o código sempre entendeu assim
 const OPCOES = [
@@ -48,6 +50,10 @@ const OPCOES = [
     "medicao_meia_vida_dias" => ["limites", "inteiro", "0", 0, 3650, null],
     "encostado_dias" => ["avisos", "inteiro", "30", 1, 3650, null],
     "vistoria_dias" => ["avisos", "inteiro", "0", 0, 3650, null],
+    "imagem_telegram" => ["avisos", "sim_nao", "0", null, null, null],
+    "imagem_email" => ["avisos", "sim_nao", "0", null, null, null],
+    "imagem_push" => ["avisos", "sim_nao", "0", null, null, null],
+    "imagem_webhook" => ["avisos", "sim_nao", "0", null, null, null],
     "documentos_copia" => ["limites", "enum", "individual", null, null, ["individual", "todos", "nenhum"]],
     "painel_modo" => ["telas", "enum", "lado", null, null, ["lado", "flutuante"]],
     "destaque_hoje" => ["telas", "enum", "dia", null, null, ["dia", "pulso"]],
@@ -100,6 +106,10 @@ function opcoes_textos()
             "medicao_meia_vida_dias" => t("Gasto medido: meia-vida dos dados (dias; 0 desliga)"),
             "encostado_dias" => t("Aviso Encostado: dias sem ir ao pulso"),
             "vistoria_dias" => t("Vistoria: a cada quantos dias conferir cada relógio (0 desliga)"),
+            "imagem_telegram" => t("Foto do relógio nas mensagens do Telegram"),
+            "imagem_email" => t("Foto do relógio nos e-mails (anexada)"),
+            "imagem_push" => t("Foto do relógio nas notificações (Web Push)"),
+            "imagem_webhook" => t("Foto do relógio nos webhooks (o link na âncora {imagem})"),
             "documentos_copia" => t("Cópia dos documentos no banco (válido para todos os relógios)"),
             "painel_modo" => t("Abrir o relógio na página Hoje"),
             "destaque_hoje" => t("Destaque no alto da página Hoje"),

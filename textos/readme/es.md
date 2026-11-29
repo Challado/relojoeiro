@@ -1,4 +1,4 @@
-<!-- origem: 68aa7e77b79d48ca8e8bc9a5acac4baa4a60daab -->
+<!-- origem: c2bd32d2fd17b051fc00fcf47fe6aad552da393d -->
 <!-- parte 1 -->
 # ⌚ Relojoeiro — Relógios 2
 
@@ -468,11 +468,15 @@ investigar una pantalla lenta en un servidor: actívela, use la pantalla, lea el
 Cada colección crea sus destinos y sus calendarios en las páginas **Destinos** y **Calendarios**. Lo que necesita
 configuración en el servidor:
 
-- **Telegram (un webhook):** cree un bot con @BotFather (él da el token) y averigüe su `chat_id` (envíe un mensaje al bot y
-  abra `https://api.telegram.org/bot<token>/getUpdates`). En **Destinos**, un webhook: método `GET` o `POST`, dirección
-  `https://api.telegram.org/bot<token>/sendMessage`, los campos `chat_id` = el número y `text` = `{mensagem}`. Cualquier otro
-  puente (n8n, Home Assistant, su propia dirección) funciona igual: el sistema envía `{titulo}` y `{mensagem}` donde usted los
-  puso, y lo da por enviado si la respuesta es 2xx. Los mensajes largos se dividen en partes.
+- **Telegram:** cree un bot con @BotFather (él da el token) y averigüe su `chat_id` (envíe un mensaje al bot y abra
+  `https://api.telegram.org/bot<token>/getUpdates`; en un grupo, el número empieza con `-100`; en un canal, use su `@`, con el
+  bot como administrador). En **Destinos**, un destino **Telegram**, con el chat y el token (cifrado en la base; en blanco,
+  mantiene el guardado). Manda el título en negrita y el texto, en partes cuando es largo, y la foto del reloj cuando la
+  `imagem_telegram` está activada. Telegram también funciona como **webhook** (la forma de antes, que sigue valiendo): método
+  `GET` o `POST`, dirección `https://api.telegram.org/bot<token>/sendMessage`, los campos `chat_id` = el número y `text` =
+  `{mensagem}`; pero el webhook manda solo el texto, y la foto pide el destino Telegram. Cualquier otro puente (n8n, Home
+  Assistant, su propia dirección) funciona igual: el sistema envía `{titulo}`, `{mensagem}` e `{imagem}` donde usted los puso,
+  y lo da por enviado si la respuesta es 2xx. Los mensajes largos se dividen en partes.
 - **Correo:** el servidor SMTP en el `config.php` (`SMTP_HOST`, el puerto, la seguridad, el usuario y la contraseña; en Gmail
   y en Outlook, una contraseña de aplicación) y el `EMAIL_REMETENTE`; o `EMAIL_METODO = "mail"`, con un sendmail en el
   servidor. Con el `IMAP_*`, cada correo enviado recibe una copia en Enviados. El master lo prueba en la página **Sistema**, en **Servidor
@@ -551,6 +555,10 @@ en ese estado (la marca de aplicada es la propia estructura: ninguna de las tres
 quita lo que sobró sin tocar las preferencias ni las reanudaciones de la rotación ya migradas (las elecciones hechas después
 quedan como están); solo se da por hecha con la estructura comprobada, y aplicarla de nuevo no cambia nada. En una base sin
 esas columnas ni aparece.
+
+**El destino Telegram (v70).** Añade el tipo de destino `telegram` y la tabla `destino_telegram` (el chat y el token del bot,
+cifrado). Los destinos que ya existen, incluido el Telegram hecho como webhook, siguen como están. Las opciones de la foto en
+los mensajes no necesitan tabla: nacen desactivadas en los tres niveles.
 
 El `schema.sql` y cada migración son **un solo archivo para las cuatro bases**: la estructura (`CREATE TABLE`, `ALTER TABLE`)
 se escribe en el dialecto de MySQL, y el [`banco.php`](banco.php) la traduce para Postgres, SQLite y Firebird

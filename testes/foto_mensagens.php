@@ -1,0 +1,305 @@
+<?php
+// A foto do relógio nas mensagens e o destino Telegram, pelo caminho normal (a API num php -S), numa base SQLite nova e
+// descartável, com um Telegram falso e um servidor de e-mail falso (os dois na máquina, que gravam o que recebem):
+//   - o destino Telegram: o token recusado fora do formato, guardado cifrado e nunca devolvido (nem na prévia), o chat;
+//   - as opções imagem_telegram, imagem_email, imagem_push e imagem_webhook nos três níveis (de fábrica desligadas; o
+//     sistema liga, o dono desliga por cima, a coleção liga por cima de novo), na prévia (manha_foto) e no envio;
+//   - o Telegram: sem a foto, o sendMessage; com ela, o sendPhoto com a foto do relógio do dia (os bytes iguais) e o texto na
+//     legenda; o texto longo vai depois da foto, pelo sendMessage; o cron (alertas_enviar) também manda a foto;
+//   - o e-mail: com a foto, multipart com a foto anexada (os bytes iguais); sem ela, só o texto;
+//   - o webhook: a âncora {imagem} com o link público da foto, que abre sem login e devolve a foto; a chave errada e o link
+//     vencido não abrem; desligada, a âncora fica vazia;
+//   - o Web Push: o link da foto no conteúdo cifrado (só com a opção ligada) e o sw.js que a mostra.
+if (PHP_SAPI !== "cli") {
+    http_response_code(404);
+    exit;
+}
+$raiz = dirname(__DIR__);
+$pasta = sys_get_temp_dir() . "/relojoeiro-foto-mensagens-" . bin2hex(random_bytes(5));
+mkdir($pasta, 0700);
+$porta_api = 18100 + random_int(0, 299);
+$porta_tg = $porta_api + 300;
+$porta_smtp = $porta_api + 600;
+putenv("RELOGIOS_CONFIG=" . __DIR__ . "/config.teste.php");
+putenv("RELOGIOS_TESTE_PASTA=" . $pasta);
+putenv("RELOGIOS_DB=sqlite");
+putenv("TESTE_TELEGRAM_URL=http://127.0.0.1:" . $porta_tg);
+require $raiz . "/lib.php";
+
+function exigir_foto($ok, $mensagem)
+{
+    if (!$ok) {
+        throw new RuntimeException($mensagem);
+    }
+}
+
+// o Telegram falso (e o destino do webhook): grava cada pedido (o caminho, o tipo e o corpo) numa linha JSON e responde ok
+file_put_contents($pasta . "/telegram.php", '<?php
+$corpo = file_get_contents("php://input");
+file_put_contents(' . var_export($pasta . "/telegram.log", true) . ', json_encode(["uri" => $_SERVER["REQUEST_URI"], "tipo" => $_SERVER["CONTENT_TYPE"] ?? "",
+    "corpo" => base64_encode($corpo), "post" => $_POST, "arquivos" => array_map(function ($f) { return ["nome" => $f["name"], "tipo" => $f["type"], "dados" => base64_encode(file_get_contents($f["tmp_name"]))]; }, $_FILES)]) . "\n", FILE_APPEND);
+header("Content-Type: application/json");
+echo json_encode(["ok" => true, "result" => ["message_id" => 1]]);
+');
+// o servidor de e-mail falso: aceita tudo e grava cada mensagem (o DATA) num arquivo
+file_put_contents($pasta . "/smtp.php", '<?php
+$s = stream_socket_server("tcp://127.0.0.1:' . $porta_smtp . '");
+while ($c = @stream_socket_accept($s, 600)) {
+    fwrite($c, "220 falso\r\n");
+    while (($l = fgets($c)) !== false) {
+        $cmd = strtoupper(substr(trim($l), 0, 4));
+        if ($cmd === "DATA") {
+            fwrite($c, "354 vai\r\n");
+            $msg = "";
+            while (($m = fgets($c)) !== false && rtrim($m, "\r\n") !== ".") {
+                $msg .= $m;
+            }
+            file_put_contents(' . var_export($pasta . "/smtp_", true) . ' . microtime(true) . ".eml", $msg);
+            fwrite($c, "250 ok\r\n");
+        } elseif ($cmd === "QUIT") {
+            fwrite($c, "221 tchau\r\n");
+            break;
+        } else {
+            fwrite($c, "250 ok\r\n");
+        }
+    }
+    fclose($c);
+}
+');
+
+$processos = [];
+$saida = 1;
+try {
+    exigir_foto(instalar_banco()["ok"], "Não instalou a base descartável.");
+    $master = op_usuarios("salvar", ["login" => "dono", "senha" => "Senha@123", "senha_confirmacao" => "Senha@123"], null);
+    exigir_foto($master["ok"], "Não criou o master.");
+    usuario_definir(sem_escopo(function () use ($master) { return linha("SELECT * FROM usuario WHERE id = ?", [$master["usuario_id"]]); }));
+    banco_escopo($master["colecao_id"]);
+    exigir_foto(op_config("salvar", ["pulso_auto_fim" => "0", "pulso_auto_inicio" => "0"])["ok"], "Não desligou o pôr e o tirar sozinho.");
+    // o relógio do dia, com foto (um PNG de verdade, pequeno)
+    $png = base64_decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==");
+    $g = (int)valor("SELECT id FROM no WHERE nome = 'Automático'");
+    $r = op_relogio("salvar", ["nome" => "Seiko Ação 5", "no_id" => $g, "disponivel" => 1]);
+    exigir_foto($r["ok"], "Não criou o relógio: " . json_encode($r["erros"] ?? null));
+    $rid = (int)$r["id"];
+    $f = op_relogio("foto", ["id" => $rid, "foto_base64" => base64_encode($png)]);
+    exigir_foto($f["ok"], "Não gravou a foto: " . json_encode($f["erros"] ?? null));
+    $png = (string)valor("SELECT dados FROM foto WHERE relogio_id = ?", [$rid]);
+    $hoje = hoje_da_colecao();
+    garantir_plano($hoje);
+    sql("DELETE FROM plano WHERE data = ?", [$hoje->format("Y-m-d")]);
+    plano_gravar($hoje->format("Y-m-d"), $rid, null, "manual", "teste");
+
+    // ---- os servidores: a API, o Telegram falso e o e-mail falso
+    $env = ["RELOGIOS_CONFIG" => __DIR__ . "/config.teste.php", "RELOGIOS_TESTE_PASTA" => $pasta, "RELOGIOS_DB" => "sqlite", "PATH" => getenv("PATH"),
+        "TESTE_TELEGRAM_URL" => "http://127.0.0.1:" . $porta_tg];
+    $log = ["file", $pasta . "/servidor.log", "a"];
+    $processos[] = proc_open([PHP_BINARY, "-S", "127.0.0.1:" . $porta_api, "-t", $raiz], [0 => ["pipe", "r"], 1 => $log, 2 => $log], $tubos1, $raiz, $env);
+    $processos[] = proc_open([PHP_BINARY, "-S", "127.0.0.1:" . $porta_tg, $pasta . "/telegram.php"], [0 => ["pipe", "r"], 1 => $log, 2 => $log], $tubos2, $pasta);
+    $processos[] = proc_open([PHP_BINARY, $pasta . "/smtp.php"], [0 => ["pipe", "r"], 1 => $log, 2 => $log], $tubos3, $pasta);
+    foreach ([$porta_api, $porta_tg, $porta_smtp] as $p) {
+        for ($i = 0; $i < 100 && @fsockopen("127.0.0.1", $p) === false; $i++) {
+            usleep(100000);
+        }
+    }
+    $base = "http://127.0.0.1:" . $porta_api;
+    $api = function ($campos, $post = false) use ($base) {
+        $c = curl_init($base . "/api.php?formato=json" . ($post ? "" : "&" . http_build_query($campos)));
+        curl_setopt_array($c, [CURLOPT_RETURNTRANSFER => true, CURLOPT_USERPWD => "dono:Senha@123", CURLOPT_TIMEOUT => 120]
+            + ($post ? [CURLOPT_POST => true, CURLOPT_POSTFIELDS => http_build_query($campos)] : []));
+        $r = curl_exec($c);
+        curl_close($c);
+        return json_decode((string)$r, true) ?? ["erro" => "resposta inválida: " . substr((string)$r, 0, 300)];
+    };
+    $sem_login = function ($url) {
+        $c = curl_init($url);
+        curl_setopt_array($c, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 60]);
+        $r = curl_exec($c);
+        $codigo = curl_getinfo($c, CURLINFO_HTTP_CODE);
+        $tipo = (string)curl_getinfo($c, CURLINFO_CONTENT_TYPE);
+        curl_close($c);
+        return [$codigo, (string)$r, $tipo];
+    };
+    $pedidos_tg = function () use ($pasta) {
+        $l = is_file($pasta . "/telegram.log") ? file($pasta . "/telegram.log", FILE_IGNORE_NEW_LINES) : [];
+        @unlink($pasta . "/telegram.log");
+        return array_map(function ($x) { return json_decode($x, true); }, $l);
+    };
+    $emails = function () use ($pasta) {
+        $l = glob($pasta . "/smtp_*.eml");
+        sort($l);
+        $res = array_map("file_get_contents", $l);
+        array_map("unlink", $l);
+        return $res;
+    };
+    $destino = function ($nome) use ($api) {
+        foreach ($api(["recurso" => "destinos"])["destinos"] ?? [] as $d) {
+            if ($d["nome"] === $nome) {
+                return $d;
+            }
+        }
+        return null;
+    };
+    $token = "123456789:AAH-teste_do_relojoeiro_0123456789abcdef";
+
+    // ---- o destino Telegram: o token fora do formato e o chat inválido são recusados; o certo grava, cifrado
+    $mal = $api(["recurso" => "destinos", "acao" => "salvar", "id" => 0, "tipo" => "telegram", "nome" => "Telegram", "chat_id" => "123", "token" => "nao-e-token"], true);
+    exigir_foto(empty($mal["ok"]), "Aceitou o token fora do formato: " . json_encode($mal));
+    $mal = $api(["recurso" => "destinos", "acao" => "salvar", "id" => 0, "tipo" => "telegram", "nome" => "Telegram", "chat_id" => "chat errado", "token" => $token], true);
+    exigir_foto(empty($mal["ok"]), "Aceitou o chat inválido: " . json_encode($mal));
+    $mal = $api(["recurso" => "destinos", "acao" => "salvar", "id" => 0, "tipo" => "telegram", "nome" => "Telegram", "chat_id" => "123"], true);
+    exigir_foto(empty($mal["ok"]), "Aceitou o Telegram sem token: " . json_encode($mal));
+    $tg = $api(["recurso" => "destinos", "acao" => "salvar", "id" => 0, "tipo" => "telegram", "nome" => "Telegram", "chat_id" => "-1001234567890", "token" => $token], true);
+    exigir_foto(!empty($tg["ok"]), "Não criou o destino Telegram: " . json_encode($tg));
+    $tg_id = (int)$tg["id"];
+    $leitura = json_encode($api(["recurso" => "destinos"]));
+    exigir_foto(strpos($leitura, "AAH-teste") === false, "O token do bot saiu na leitura dos destinos.");
+    exigir_foto(strpos((string)sem_escopo(function () { return valor("SELECT token_cifrado FROM destino_telegram"); }), "AAH-teste") === false, "O token foi guardado aberto.");
+    $d = $destino("Telegram");
+    exigir_foto($d !== null && $d["tipo"] === "telegram" && $d["telegram"]["chat_id"] === "-1001234567890" && $d["telegram"]["token_preenchido"] === true
+        && $d["foto"]["opcao"] === "imagem_telegram" && $d["foto"]["ligada"] === false && $d["previa"]["manha"] !== "" && $d["previa"]["manha_foto"] === null,
+        "O destino Telegram lido: " . json_encode($d));
+    // salvar de novo sem o token mantém o guardado
+    $ok = $api(["recurso" => "destinos", "acao" => "salvar", "id" => $tg_id, "chat_id" => "@meu_canal", "token" => ""], true);
+    exigir_foto(!empty($ok["ok"]) && $destino("Telegram")["telegram"]["token_preenchido"] === true && $destino("Telegram")["telegram"]["chat_id"] === "@meu_canal",
+        "Salvar sem o token não manteve o guardado: " . json_encode($ok));
+
+    // ---- de fábrica, sem foto: o sendMessage, com o título e o texto (o nome do relógio escapado no HTML)
+    $pedidos_tg();
+    $t = $api(["recurso" => "destinos", "acao" => "testar", "id" => $tg_id, "qual" => "manha"], true);
+    exigir_foto(!empty($t["ok"]), "O teste da manhã pelo Telegram falhou: " . json_encode($t));
+    $p = $pedidos_tg();
+    $j = json_decode(base64_decode($p[0]["corpo"] ?? ""), true);
+    exigir_foto(count($p) === 1 && $p[0]["uri"] === "/bot" . $token . "/sendMessage" && $j["chat_id"] === "@meu_canal" && $j["parse_mode"] === "HTML"
+        && strpos($j["text"], "<b>") === 0 && strpos($j["text"], "Seiko Ação 5") !== false, "Sem a foto, devia ir o sendMessage: " . json_encode([$p, $j]));
+
+    // ---- os três níveis: o sistema liga, o dono desliga por cima, a coleção liga por cima de novo
+    $nivel = function ($campos, $esperado, $quem) use ($api, $destino) {
+        $s = $api(["recurso" => "config", "acao" => "salvar"] + $campos, true);
+        exigir_foto(!empty($s["ok"]), $quem . ": não salvou: " . json_encode($s));
+        $d = $destino("Telegram");
+        exigir_foto($d["foto"]["ligada"] === $esperado && ($d["previa"]["manha_foto"] !== null) === $esperado
+            && ($esperado ? $d["previa"]["manha_foto"]["relogio"] === "Seiko Ação 5" : true), $quem . ": a foto devia estar " . ($esperado ? "ligada" : "desligada") . ": " . json_encode($d["foto"] + ["previa" => $d["previa"]["manha_foto"]]));
+    };
+    $nivel(["padroes[imagem_telegram]" => "1"], true, "o sistema");
+    $cfg = $api(["recurso" => "opcoes", "grupo" => "avisos"]);
+    $o = array_column($cfg["colecao"]["opcoes"], null, "chave")["imagem_telegram"] ?? null;
+    exigir_foto($o !== null && $o["escolha"] === "" && $o["origem"] === "sistema" && $o["efetivo"] === "1", "A coleção devia herdar a foto do sistema: " . json_encode($o));
+    $nivel(["dono[imagem_telegram]" => "0"], false, "o dono");
+    $nivel(["imagem_telegram" => "1"], true, "a coleção");
+    // as outras opções continuam desligadas (cada serviço é uma)
+    foreach (["imagem_email", "imagem_push", "imagem_webhook"] as $k) {
+        exigir_foto(cfg($k) === "0", $k . " devia continuar desligada.");
+    }
+
+    // ---- com a foto: o sendPhoto, com a foto do relógio (os mesmos bytes) e o texto na legenda
+    $t = $api(["recurso" => "destinos", "acao" => "testar", "id" => $tg_id, "qual" => "manha"], true);
+    exigir_foto(!empty($t["ok"]), "O teste com a foto falhou: " . json_encode($t));
+    $p = $pedidos_tg();
+    exigir_foto(count($p) === 1 && $p[0]["uri"] === "/bot" . $token . "/sendPhoto" && strpos($p[0]["tipo"], "multipart/form-data") === 0
+        && ($p[0]["post"]["chat_id"] ?? "") === "@meu_canal" && strpos($p[0]["post"]["caption"] ?? "", "Seiko Ação 5") !== false && ($p[0]["post"]["parse_mode"] ?? "") === "HTML"
+        && base64_decode($p[0]["arquivos"]["photo"]["dados"] ?? "") === $png && ($p[0]["arquivos"]["photo"]["tipo"] ?? "") === "image/png"
+        && ($p[0]["arquivos"]["photo"]["nome"] ?? "") === "Seiko-Acao-5.png", "Com a foto, devia ir o sendPhoto com ela: " . json_encode(array_map(function ($x) { unset($x["corpo"]); return $x; }, $p)));
+    // o texto longo: a foto com o título na legenda e o texto em seguida, pelo sendMessage
+    $longo = str_repeat("Texto comprido do relógio {relogio}. ", 60);
+    exigir_foto(!empty($api(["recurso" => "destinos", "acao" => "salvar", "id" => $tg_id, "modelo_dia" => $longo], true)["ok"]), "Não salvou o modelo longo.");
+    $t = $api(["recurso" => "destinos", "acao" => "testar", "id" => $tg_id, "qual" => "manha"], true);
+    $p = $pedidos_tg();
+    exigir_foto(!empty($t["ok"]) && count($p) === 2 && substr($p[0]["uri"], -10) === "/sendPhoto" && substr($p[1]["uri"], -12) === "/sendMessage"
+        && mb_strlen($p[0]["post"]["caption"] ?? "") < 200 && strpos(json_decode(base64_decode($p[1]["corpo"]), true)["text"], "Texto comprido") !== false,
+        "O texto longo devia ir depois da foto: " . json_encode([$t, array_column($p, "uri")]));
+    $api(["recurso" => "destinos", "acao" => "salvar", "id" => $tg_id, "modelo_dia" => ""], true);
+    // o cron (a rodada da manhã manda pelo alertas_enviar): a foto também vai
+    destinos(true);
+    $GLOBALS["OPCOES_VERSAO"] = ($GLOBALS["OPCOES_VERSAO"] ?? 0) + 1;
+    cfg(null);
+    $rc = alertas_enviar(function () use ($hoje) { return itens_manha($hoje); }, $hoje, "Relógios", "alerta da manhã");
+    $p = $pedidos_tg();
+    exigir_foto($rc["enviados"] === 1 && count($p) === 1 && substr($p[0]["uri"], -10) === "/sendPhoto" && base64_decode($p[0]["arquivos"]["photo"]["dados"] ?? "") === $png,
+        "O alerta da manhã do cron devia mandar a foto: " . json_encode([$rc, array_column($p, "uri")]));
+
+    // ---- o e-mail, pelo servidor próprio do dono (o falso): com a foto anexada e sem ela
+    $sm = $api(["recurso" => "conta", "acao" => "smtp_salvar", "proprio" => 1, "host" => "127.0.0.1", "porta" => $porta_smtp, "seguranca" => "nada", "usuario" => "", "senha" => "",
+        "remetente" => "relogios@exemplo.com"], true);
+    exigir_foto(!empty($sm["ok"]), "Não salvou o servidor de e-mail falso: " . json_encode($sm));
+    $em = $api(["recurso" => "destinos", "acao" => "salvar", "id" => 0, "tipo" => "email", "nome" => "E-mail", "para" => "voce@exemplo.com"], true);
+    exigir_foto(!empty($em["ok"]), "Não criou o destino de e-mail: " . json_encode($em));
+    $emails();
+    $t = $api(["recurso" => "destinos", "acao" => "testar", "id" => (int)$em["id"], "qual" => "manha"], true);
+    $m = $emails();
+    exigir_foto(!empty($t["ok"]) && count($m) === 1 && stripos($m[0], "Content-Type: text/plain") !== false && stripos($m[0], "multipart") === false,
+        "Sem a imagem_email, o e-mail devia ir só com o texto: " . json_encode([$t, substr($m[0] ?? "", 0, 400)]));
+    $api(["recurso" => "config", "acao" => "salvar", "imagem_email" => "1"], true);
+    $t = $api(["recurso" => "destinos", "acao" => "testar", "id" => (int)$em["id"], "qual" => "manha"], true);
+    $m = $emails();
+    exigir_foto(!empty($t["ok"]) && count($m) === 1, "O e-mail com a foto não saiu: " . json_encode($t));
+    $partes = preg_match('/boundary="([^"]+)"/', $m[0], $b) === 1 ? explode("--" . $b[1], $m[0]) : [];
+    $anexo = null;
+    foreach ($partes as $parte) {
+        if (stripos($parte, "Content-Type: image/png") !== false) {
+            $anexo = base64_decode(preg_replace('/\s+/', "", substr($parte, strpos($parte, "\r\n\r\n") + 4)));
+        }
+    }
+    exigir_foto(stripos($m[0], "multipart/mixed") !== false && $anexo === $png && stripos($m[0], "Content-Disposition: inline; filename=") !== false,
+        "O e-mail devia levar a foto anexada (os mesmos bytes): " . substr($m[0], 0, 600));
+
+    // ---- o webhook: a âncora {imagem} com o link público da foto
+    $wh = $api(["recurso" => "destinos", "acao" => "salvar", "id" => 0, "tipo" => "webhook", "nome" => "Webhook", "url" => "http://127.0.0.1:" . $porta_tg . "/gancho",
+        "metodo" => "GET", "formato" => "query", "campo_nome" => ["texto", "foto"], "campo_valor" => ["{mensagem}", "{imagem}"]], true);
+    exigir_foto(!empty($wh["ok"]), "Não criou o webhook: " . json_encode($wh));
+    $pedidos_tg();
+    $api(["recurso" => "destinos", "acao" => "testar", "id" => (int)$wh["id"], "qual" => "manha"], true);
+    $p = $pedidos_tg();
+    parse_str((string)parse_url($p[0]["uri"] ?? "", PHP_URL_QUERY), $q);
+    exigir_foto(count($p) === 1 && ($q["foto"] ?? null) === "" && strpos($q["texto"] ?? "", "Seiko") !== false, "Desligada, a âncora {imagem} devia ficar vazia: " . json_encode($q));
+    $api(["recurso" => "config", "acao" => "salvar", "imagem_webhook" => "1"], true);
+    $api(["recurso" => "destinos", "acao" => "testar", "id" => (int)$wh["id"], "qual" => "manha"], true);
+    $p = $pedidos_tg();
+    parse_str((string)parse_url($p[0]["uri"] ?? "", PHP_URL_QUERY), $q);
+    $link = (string)($q["foto"] ?? "");
+    exigir_foto(strpos($link, $base . "/api.php?recurso=imagem&relogio=" . $rid . "&ate=") === 0, "A âncora {imagem} devia ter o link da foto: " . $link);
+    [$codigo, $corpo, $tipo] = $sem_login($link);
+    exigir_foto($codigo === 200 && $corpo === $png && $tipo === "image/png", "O link da foto devia abrir sem login: " . json_encode([$codigo, $tipo, strlen($corpo)]));
+    [$codigo] = $sem_login(preg_replace('/chave=[0-9a-f]+/', "chave=" . str_repeat("0", 32), $link));
+    exigir_foto($codigo === 404, "O link com a chave errada abriu: " . $codigo);
+    $ate_velho = time() - 60;
+    [$codigo] = $sem_login($base . "/api.php?recurso=imagem&relogio=" . $rid . "&ate=" . $ate_velho . "&chave=" . foto_link_chave($rid, $ate_velho));
+    exigir_foto($codigo === 404, "O link vencido abriu: " . $codigo);
+    [$codigo] = $sem_login($base . "/api.php?recurso=foto&relogio=" . $rid);
+    exigir_foto($codigo === 401, "A foto sem o link assinado devia continuar pedindo login: " . $codigo);
+
+    // ---- o Web Push: o link da foto no conteúdo, só com a imagem_push ligada; e o sw.js mostra a imagem
+    $wp = $api(["recurso" => "destinos", "acao" => "salvar", "id" => 0, "tipo" => "webpush", "nome" => "Push"], true);
+    exigir_foto(!empty($wp["ok"]), "Não criou o Web Push: " . json_encode($wp));
+    destinos(true);
+    $dp = destinos()[(int)$wp["id"]];
+    cfg(null);
+    exigir_foto(destino_foto($dp, $rid) === null, "Com a imagem_push desligada, o Web Push não devia levar a foto.");
+    $api(["recurso" => "config", "acao" => "salvar", "imagem_push" => "1"], true);
+    $GLOBALS["OPCOES_VERSAO"] = ($GLOBALS["OPCOES_VERSAO"] ?? 0) + 1;
+    cfg(null);
+    // sem o endereço do sistema (o cron, fora de um pedido), não há link; com ele, há
+    exigir_foto(foto_link($rid) === null, "Sem o endereço do sistema, o link da foto devia ser null.");
+    sis_set("url_sistema", $base);
+    $fp = destino_foto($dp, $rid);
+    $c = webpush_conteudo("Relógios", "Hoje: Seiko", $fp["link"] ?? null);
+    exigir_foto($fp !== null && strpos((string)$c["imagem"], "recurso=imagem&relogio=" . $rid) !== false && !array_key_exists("imagem", webpush_conteudo("Relógios", "x")),
+        "O conteúdo do Web Push devia ter o link da foto: " . json_encode($c));
+    exigir_foto(strpos((string)file_get_contents($raiz . "/sw.js"), "opcoes.image = d.imagem") !== false, "O sw.js devia mostrar a imagem da notificação.");
+
+    $log = (string)@file_get_contents($pasta . "/servidor.log");
+    exigir_foto(!preg_match('/PHP (Fatal|Warning|Notice|Deprecated)/', $log), "O servidor registrou erro de PHP:\n" . $log);
+    $saida = 0;
+} catch (Throwable $e) {
+    fwrite(STDERR, "FALHOU: " . $e->getMessage() . " (" . basename($e->getFile()) . ":" . $e->getLine() . ")\n");
+} finally {
+    foreach ($processos as $pr) {
+        proc_terminate($pr);
+        proc_close($pr);
+    }
+    apagar_pasta($pasta);
+}
+if ($saida === 0) {
+    echo "A foto do relógio nas mensagens: o destino Telegram (o token cifrado, nunca devolvido) manda a foto pelo sendPhoto; o e-mail, anexada; o webhook, o link público e assinado (que vence); o Web Push, o link; nos três níveis, cada serviço com a sua opção.\n";
+}
+exit($saida);

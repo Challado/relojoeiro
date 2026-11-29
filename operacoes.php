@@ -5599,11 +5599,13 @@ function recebe_inicial($tabela, $id)
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Destinos (página Destinos, recurso=destinos). Ações:
-//   salvar (id: 0 cria; nome, tipo (webhook, email, webpush; só ao criar), ativo (1 ou 0), idioma (vazio: o da coleção),
+//   salvar (id: 0 cria; nome, tipo (webhook, email, webpush, telegram; só ao criar), ativo (1 ou 0), idioma (vazio: o da coleção),
 //     modelo (a mensagem padrão); o webhook: metodo (GET, POST, PUT), url, formato (query: os campos na URL; form; json),
 //     corpo_json (só no json: o modelo do corpo; vazio: os campos viram o objeto), campo_nome[] e campo_valor[] (os campos, na
 //     ordem: a lista inteira), cabecalho_nome[] e cabecalho_valor[] (os cabeçalhos; o valor vazio mantém o guardado); o
-//     e-mail: para (um ou mais endereços, separados por vírgula); o Web Push: usuario_id (quem vê a coleção; sem ele, você);
+//     e-mail: para (um ou mais endereços, separados por vírgula); o Web Push: usuario_id (quem vê a coleção; sem ele, você); o
+//     Telegram: chat_id (o número do chat ou do grupo, ou o @canal) e token (o do bot, do @BotFather; guardado cifrado, nunca
+//     volta; vazio mantém o guardado);
 //     e o que recebe: envia[] e modelo_<tipo>). Destino novo recebe o que o modelo.json diz.
 //   excluir (id); testar (id; qual: manha (a mensagem desta manhã), noite (a da noite) ou texto (uma mensagem de teste))
 // ---------------------------------------------------------------------------------------------------------------------
@@ -5619,7 +5621,7 @@ function op_destinos($acao, $d)
     } elseif ($acao === "salvar") {
         $tipo = $atual ? $atual["tipo"] : (string)($d["tipo"] ?? "");
         if (!isset(DESTINO_TIPOS[$tipo])) {
-            $erros[] = t("Tipo: webhook, email ou webpush.");
+            $erros[] = t("Tipo: webhook, email, webpush ou telegram.");
         }
         if (!$atual && !array_key_exists("nome", $d)) {
             $d["nome"] = t(DESTINO_TIPOS[$tipo] ?? "Destino");
@@ -5642,14 +5644,25 @@ function op_destinos($acao, $d)
                 $erros[] = t("No GET, os campos vão na URL (formato query).");
             }
             if (array_key_exists("corpo_json", $d) && trim((string)$d["corpo_json"]) !== ""
-                && json_decode(strtr((string)$d["corpo_json"], ["{titulo}" => "t", "{mensagem}" => "m"]), true) === null) {
-                $erros[] = t("O corpo JSON não é um JSON válido (os marcadores {titulo} e {mensagem} vão dentro das aspas).");
+                && json_decode(strtr((string)$d["corpo_json"], ["{titulo}" => "t", "{mensagem}" => "m", "{imagem}" => "i"]), true) === null) {
+                $erros[] = t("O corpo JSON não é um JSON válido (os marcadores {titulo}, {mensagem} e {imagem} vão dentro das aspas).");
             }
         } elseif ($tipo === "email") {
             $para = trim((string)($d["para"] ?? ($atual["email"]["para"] ?? "")));
             $lista = array_filter(array_map("trim", explode(",", $para)));
             if (count($lista) === 0 || strlen($para) > 500 || count(array_filter($lista, function ($x) { return filter_var($x, FILTER_VALIDATE_EMAIL) === false; })) > 0) {
                 $erros[] = t("Para: um ou mais e-mails, separados por vírgula.");
+            }
+        } elseif ($tipo === "telegram") {
+            $chat = trim((string)($d["chat_id"] ?? ($atual["telegram"]["chat_id"] ?? "")));
+            $token_novo = trim((string)($d["token"] ?? ""));
+            if (preg_match("/^(-?[0-9]{1,20}|@[A-Za-z][A-Za-z0-9_]{4,31})\$/", $chat) !== 1) {
+                $erros[] = t("Chat do Telegram: o número do chat ou do grupo (como 123456789 ou -1001234567890) ou o @ do canal.");
+            }
+            if ($token_novo !== "" && preg_match("/^[0-9]{3,15}:[A-Za-z0-9_-]{20,80}\$/", $token_novo) !== 1) {
+                $erros[] = t("O token do bot é o que o @BotFather dá, como 123456789:AAH... (o número, dois-pontos e o código).");
+            } elseif ($token_novo === "" && segredo_abrir($atual["telegram"]["token_cifrado"] ?? "") === null) {
+                $erros[] = t("Falta o token do bot (o que o @BotFather dá).");
             }
         } elseif ($tipo === "webpush") {
             $uid = (int)($d["usuario_id"] ?? ($atual["webpush"]["usuario_id"] ?? (usuario_atual()["id"] ?? 0)));
@@ -5716,6 +5729,11 @@ function op_destinos($acao, $d)
             } elseif ($tipo === "email") {
                 sql("DELETE FROM destino_email WHERE destino_id = ?", [$id]);
                 sql("INSERT INTO destino_email (destino_id, para) VALUES (?, ?)", [$id, $para]);
+            } elseif ($tipo === "telegram") {
+                // o token vazio mantém o guardado (ele nunca volta para a tela)
+                $cifrado = $token_novo !== "" ? segredo_cifrar($token_novo) : (string)$atual["telegram"]["token_cifrado"];
+                sql("DELETE FROM destino_telegram WHERE destino_id = ?", [$id]);
+                sql("INSERT INTO destino_telegram (destino_id, chat_id, token_cifrado) VALUES (?, ?, ?)", [$id, $chat, $cifrado]);
             } else {
                 sql("DELETE FROM destino_webpush WHERE destino_id = ?", [$id]);
                 sql("INSERT INTO destino_webpush (destino_id, usuario_id) VALUES (?, ?)", [$id, $uid]);
@@ -5732,15 +5750,16 @@ function op_destinos($acao, $d)
         $hoje = hoje_da_colecao();
         garantir_plano($hoje);
         $qual = (string)($d["qual"] ?? "texto");
+        $relogio = 0;
         if ($qual === "manha" || $qual === "noite") {
-            $texto = mensagem_do_destino($atual, function () use ($hoje, $qual) { return $qual === "manha" ? itens_manha($hoje) : itens_noite($hoje); }, $hoje);
+            $texto = mensagem_do_destino($atual, function () use ($hoje, $qual) { return $qual === "manha" ? itens_manha($hoje) : itens_noite($hoje); }, $hoje, $relogio);
         } else {
             $texto = t("Teste do Relojoeiro: se esta mensagem chegou, o destino {1} está funcionando.", [1 => $atual["nome"]]);
         }
         if ($texto === "") {
             $msg = t("Nada a enviar agora por {1}: nenhum item marcado para ele tem o que dizer.", [1 => $atual["nome"]]);
         } else {
-            [$ok, $erro] = destino_enviar($atual, $texto, $qual === "noite" ? t("Relógio de amanhã") : (defined("MSG_TITULO") ? (string)constant("MSG_TITULO") : t("Relógios")));
+            [$ok, $erro] = destino_enviar($atual, $texto, $qual === "noite" ? t("Relógio de amanhã") : (defined("MSG_TITULO") ? (string)constant("MSG_TITULO") : t("Relógios")), $relogio);
             if ($ok) {
                 $msg = t("Enviado para {1}.", [1 => $atual["nome"]]);
             } else {

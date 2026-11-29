@@ -9,7 +9,8 @@
 //      (navigator.onLine falso) ele responde, com a página "sem conexão" (offline.html).
 //   4. A API nunca fica em cache: todo pedido vai para a rede.
 //   5. O Web Push (Minha conta, "Receber notificações neste aparelho"): mostra a notificação que chega do servidor
-//      ({titulo, texto, link}, cifrada pelo navegador) e, no clique, abre o sistema (o link, ou o Hoje).
+//      ({titulo, texto, link, imagem}, cifrada pelo navegador; a imagem é a foto do relógio, quando vem) e, no clique, abre o
+//      sistema (o link, ou o Hoje).
 var CACHE = "relojoeiro-" + VERSAO;
 
 self.addEventListener("install", function (ev) {
@@ -63,7 +64,12 @@ self.addEventListener("push", function (ev) {
   } catch (e) {
     d = {texto: ev.data ? ev.data.text() : ""};
   }
-  ev.waitUntil(self.registration.showNotification(d.titulo || "Relojoeiro", {body: d.texto || "", icon: "icone-192.png", badge: "icone-192.png", data: {link: d.link || "index.php"}}));
+  var opcoes = {body: d.texto || "", icon: "icone-192.png", badge: "icone-192.png", data: {link: d.link || "index.php"}};
+  // a foto do relógio (a opção imagem_push): o link público dela, que a notificação mostra grande onde o aparelho sabe mostrar
+  if (d.imagem) {
+    opcoes.image = d.imagem;
+  }
+  ev.waitUntil(self.registration.showNotification(d.titulo || "Relojoeiro", opcoes));
 });
 
 self.addEventListener("notificationclick", function (ev) {

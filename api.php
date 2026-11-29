@@ -2300,10 +2300,10 @@
  *     relogios[].documentos[].titulo o título
  *     relogios[].documentos[].url    o endereço do arquivo, relativo à pasta do sistema (api.php?recurso=documento&id=...)
  *     relogios[].documentos[].nfe    sempre null aqui: o resumo da NF-e vem no recurso=documentos
- *     destinos[]                     os destinos das mensagens da coleção (webhook, e-mail, Web Push)
+ *     destinos[]                     os destinos das mensagens da coleção (webhook, e-mail, Web Push, Telegram)
  *     destinos[].id                  o id do destino
  *     destinos[].nome                o nome (Telegram, E-mail da família...)
- *     destinos[].tipo                webhook, email ou webpush
+ *     destinos[].tipo                webhook, email, webpush ou telegram
  *     destinos[].tipo_nome           o nome do tipo, por extenso
  *     destinos[].ativo               verdadeiro ou falso: manda (desligado, não sai nada por ele)
  *     destinos[].modelo              a mensagem padrão dele, com as âncoras ({acao}, {relogio}, {motivo}...): cada item vira uma linha por
@@ -2324,12 +2324,12 @@
  *     destinos[].webhook.metodo      GET, POST ou PUT
  *     destinos[].webhook.url         o endereço
  *     destinos[].webhook.formato     como a mensagem vai: query (na URL), form (formulário) ou json
- *     destinos[].webhook.corpo_json  o corpo JSON próprio, com {titulo} e {mensagem} (null: os campos viram o objeto)
+ *     destinos[].webhook.corpo_json  o corpo JSON próprio, com {titulo}, {mensagem} e {imagem} (null: os campos viram o objeto)
  *     destinos[].webhook.campos[]    os campos do pedido
  *     destinos[].webhook.campos[].nome
  *                                    o nome do campo
  *     destinos[].webhook.campos[].valor
- *                                    o valor, com {titulo} e {mensagem}
+ *                                    o valor, com {titulo}, {mensagem} e {imagem} (o link da foto do relógio, com a imagem_webhook ligada)
  *     destinos[].webhook.cabecalhos[]
  *                                    os cabeçalhos do pedido (o valor fica cifrado no banco e nunca sai)
  *     destinos[].webhook.cabecalhos[].nome
@@ -2342,6 +2342,13 @@
  *     destinos[].webpush.usuario_id  o usuário que recebe (nos aparelhos dele)
  *     destinos[].webpush.usuario     o login dele
  *     destinos[].webpush.aparelhos   quantos aparelhos dele estão inscritos
+ *     destinos[].telegram            o que é do Telegram (null nos outros tipos)
+ *     destinos[].telegram.chat_id    o chat: o número da conversa ou do grupo, ou o @canal
+ *     destinos[].telegram.token_preenchido
+ *                                    verdadeiro ou falso: tem o token do bot guardado (cifrado; ele nunca sai)
+ *     destinos[].foto                a foto do relógio nas mensagens dele: a opção do tipo dele, em três níveis (nos Ajustes dos avisos)
+ *     destinos[].foto.opcao          a opção: imagem_telegram, imagem_email, imagem_push ou imagem_webhook
+ *     destinos[].foto.ligada         verdadeiro ou falso: a foto do relógio da mensagem vai junto (o que vale na coleção)
  *     agendas[]                      as agendas da coleção (Google Agenda, CalDAV, Outlook, link ICS)
  *     agendas[].id                   o id da agenda
  *     agendas[].nome                 o nome
@@ -4988,7 +4995,7 @@
  *     destinos[]                     o resumo dos destinos da coleção (a página Destinos tem o resto)
  *     destinos[].id                  o id
  *     destinos[].nome                o nome
- *     destinos[].tipo                webhook, email ou webpush
+ *     destinos[].tipo                webhook, email, webpush ou telegram
  *     destinos[].tipo_nome           o nome do tipo, por extenso
  *     destinos[].ativo               verdadeiro ou falso: manda
  *     agendas[]                      o resumo das agendas da coleção (a página Agendas tem o resto)
@@ -8021,10 +8028,10 @@
  *     eventos[].destinos[]           os nomes dos destinos que recebem o evento
  *     eventos[].agendas[]            os nomes das agendas que recebem o evento
  *   recurso=destinos
- *     destinos[]                     os destinos das mensagens da coleção (webhook, e-mail, Web Push)
+ *     destinos[]                     os destinos das mensagens da coleção (webhook, e-mail, Web Push, Telegram)
  *     destinos[].id                  o id do destino
  *     destinos[].nome                o nome (Telegram, E-mail da família...)
- *     destinos[].tipo                webhook, email ou webpush
+ *     destinos[].tipo                webhook, email, webpush ou telegram
  *     destinos[].tipo_nome           o nome do tipo, por extenso
  *     destinos[].ativo               verdadeiro ou falso: manda (desligado, não sai nada por ele)
  *     destinos[].modelo              a mensagem padrão dele, com as âncoras ({acao}, {relogio}, {motivo}...): cada item vira uma linha por
@@ -8045,12 +8052,12 @@
  *     destinos[].webhook.metodo      GET, POST ou PUT
  *     destinos[].webhook.url         o endereço
  *     destinos[].webhook.formato     como a mensagem vai: query (na URL), form (formulário) ou json
- *     destinos[].webhook.corpo_json  o corpo JSON próprio, com {titulo} e {mensagem} (null: os campos viram o objeto)
+ *     destinos[].webhook.corpo_json  o corpo JSON próprio, com {titulo}, {mensagem} e {imagem} (null: os campos viram o objeto)
  *     destinos[].webhook.campos[]    os campos do pedido
  *     destinos[].webhook.campos[].nome
  *                                    o nome do campo
  *     destinos[].webhook.campos[].valor
- *                                    o valor, com {titulo} e {mensagem}
+ *                                    o valor, com {titulo}, {mensagem} e {imagem} (o link da foto do relógio, com a imagem_webhook ligada)
  *     destinos[].webhook.cabecalhos[]
  *                                    os cabeçalhos do pedido (o valor fica cifrado no banco e nunca sai)
  *     destinos[].webhook.cabecalhos[].nome
@@ -8063,9 +8070,26 @@
  *     destinos[].webpush.usuario_id  o usuário que recebe (nos aparelhos dele)
  *     destinos[].webpush.usuario     o login dele
  *     destinos[].webpush.aparelhos   quantos aparelhos dele estão inscritos
+ *     destinos[].telegram            o que é do Telegram (null nos outros tipos)
+ *     destinos[].telegram.chat_id    o chat: o número da conversa ou do grupo, ou o @canal
+ *     destinos[].telegram.token_preenchido
+ *                                    verdadeiro ou falso: tem o token do bot guardado (cifrado; ele nunca sai)
+ *     destinos[].foto                a foto do relógio nas mensagens dele: a opção do tipo dele, em três níveis (nos Ajustes dos avisos)
+ *     destinos[].foto.opcao          a opção: imagem_telegram, imagem_email, imagem_push ou imagem_webhook
+ *     destinos[].foto.ligada         verdadeiro ou falso: a foto do relógio da mensagem vai junto (o que vale na coleção)
  *     destinos[].previa              o que sairia por ele hoje
  *     destinos[].previa.manha        a mensagem da manhã como sairia agora (texto; vazio: nada)
  *     destinos[].previa.noite        a mensagem da noite como sairia agora (texto; vazio: nada)
+ *     destinos[].previa.manha_foto   a foto que iria com a mensagem da manhã (com a foto ligada e o relógio com foto); null: nenhuma
+ *     destinos[].previa.manha_foto.relogio_id
+ *                                    o relógio da foto
+ *     destinos[].previa.manha_foto.relogio
+ *                                    o nome dele
+ *     destinos[].previa.noite_foto   a foto que iria com a mensagem da noite; null: nenhuma
+ *     destinos[].previa.noite_foto.relogio_id
+ *                                    o relógio da foto
+ *     destinos[].previa.noite_foto.relogio
+ *                                    o nome dele
  *     tipos[]                        os tipos possíveis
  *     tipos[].tipo                   o tipo
  *     tipos[].nome                   o nome do tipo
@@ -8885,7 +8909,7 @@
  *     listas.config_php[].constante  o nome (ou os nomes) da constante
  *     listas.config_php[].descricao  para que ela serve
  *     listas.tipos_de_destino[]      os tipos de destino das mensagens
- *     listas.tipos_de_destino[].tipo o código (webhook, email, webpush)
+ *     listas.tipos_de_destino[].tipo o código (webhook, email, webpush, telegram)
  *     listas.tipos_de_destino[].nome o nome
  *     listas.tipos_de_agenda[]       os tipos de agenda
  *     listas.tipos_de_agenda[].tipo  o código (google, caldav, outlook, ics)
@@ -9118,6 +9142,20 @@ if ($recurso === "textos") {
         header("Content-Type: text/calendar; charset=utf-8");
         header("Content-Disposition: inline; filename=\"relojoeiro.ics\"");
         echo $ics;
+        exit;
+    }
+} elseif ($recurso === "imagem" && $em_dia) {
+    // a foto de um relógio pelo link das mensagens (o Web Push e o webhook levam o link, não a foto): sem login, pela chave do
+    // link, que vale 7 dias (foto_link, no alertas.php)
+    $f = foto_do_link((int)($_REQUEST["relogio"] ?? 0), (int)($_REQUEST["ate"] ?? 0), (string)($_REQUEST["chave"] ?? ""));
+    if ($f === null) {
+        $codigo = 404;
+        $saida = ["erro" => t("link de foto desconhecido ou vencido")];
+    } else {
+        header("Content-Type: " . $f[0]);
+        header("Cache-Control: public, max-age=86400");
+        header("X-Content-Type-Options: nosniff");
+        echo $f[1];
         exit;
     }
 } elseif ($recurso === "cadastro" && $em_dia) {
@@ -9439,7 +9477,7 @@ if ($recurso === "textos") {
 } else {
     $codigo = 404;
     $saida = ["erro" => t("recurso desconhecido"), "recursos" => ["(nenhum)", "autonomia", "hoje", "ficha", "config", "cron", "arvore", "cadastros", "calcular", "avisos", "criterios",
-        "historico", "previsao", "plano", "proximos", "rodizio_manual", "desejos", "estatisticas", "totais", "precisao", "calibres", "marcas", "saidas", "sugestao", "simulador", "vistorias", "opcoes", "sistema", "colunas", "unidades", "servicos", "manutencao", "oficinas", "listas", "reserva", "timegrapher", "relatorios", "sql", "hora_certa", "acessorios", "winders", "programas", "passaporte", "galeria", "textos", "eventos", "destinos", "agendas", "ics", "foto", "documentos", "documento", "usuarios", "conta", "colecoes", "aprovacoes", "cadastro", "migracoes", "instalacao", "importacao", "entrar", "backup", "ajuda", "manual", "reconstrucao", "codigo"]];
+        "historico", "previsao", "plano", "proximos", "rodizio_manual", "desejos", "estatisticas", "totais", "precisao", "calibres", "marcas", "saidas", "sugestao", "simulador", "vistorias", "opcoes", "sistema", "colunas", "unidades", "servicos", "manutencao", "oficinas", "listas", "reserva", "timegrapher", "relatorios", "sql", "hora_certa", "acessorios", "winders", "programas", "passaporte", "galeria", "textos", "eventos", "destinos", "agendas", "ics", "imagem", "foto", "documentos", "documento", "usuarios", "conta", "colecoes", "aprovacoes", "cadastro", "migracoes", "instalacao", "importacao", "entrar", "backup", "ajuda", "manual", "reconstrucao", "codigo"]];
 }
 // Os filtros de qualquer consulta (GET): incluir e excluir (as partes da resposta), e por lista (o caminho entre os colchetes):
 // f[lista][campo] (igual; ou [de], [ate], [contem], [diferente], [vazio]), busca[lista], ordem[lista], limite[lista],

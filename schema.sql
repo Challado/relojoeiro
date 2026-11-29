@@ -1331,13 +1331,13 @@ CREATE TABLE evento_disparo (
     FOREIGN KEY (evento_id) REFERENCES evento_personalizado(id) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
--- os destinos dos alertas da coleção: um webhook HTTP, um e-mail ou o Web Push, cada um com o seu modelo de mensagem (os
+-- os destinos dos alertas da coleção: um webhook HTTP, um e-mail, o Web Push ou o Telegram, cada um com o seu modelo de mensagem (os
 -- marcadores {relogio}, {acao}, {motivo}...) e, se quiser, um idioma próprio (vazio: o da coleção)
 CREATE TABLE destino (
     id          INT AUTO_INCREMENT PRIMARY KEY,
     colecao_id  INT NOT NULL,
     nome        VARCHAR(80) NOT NULL,
-    tipo        ENUM('webhook','email','webpush') NOT NULL,
+    tipo        ENUM('webhook','email','webpush','telegram') NOT NULL,
     ativo       TINYINT NOT NULL DEFAULT 1,
     modelo      TEXT NOT NULL,
     idioma      VARCHAR(10) NULL,
@@ -1396,6 +1396,15 @@ CREATE TABLE destino_webpush (
     usuario_id  INT NOT NULL,
     FOREIGN KEY (destino_id) REFERENCES destino(id) ON DELETE CASCADE,
     FOREIGN KEY (usuario_id) REFERENCES usuario(id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+-- o Telegram: o bot (o token, cifrado) e o chat (o número do chat, do grupo ou o @canal)
+CREATE TABLE destino_telegram (
+    destino_id     INT PRIMARY KEY,
+    chat_id        VARCHAR(64) NOT NULL,
+    token_cifrado  TEXT NOT NULL,
+    FOREIGN KEY (destino_id) REFERENCES destino(id) ON DELETE CASCADE,
+    CONSTRAINT ck_destino_telegram_chat CHECK (TRIM(chat_id) <> '')
 ) ENGINE=InnoDB;
 
 -- o que vai por um destino: o relógio do dia (dia), a véspera (vespera) e cada aviso (pelo identificador, que vale para

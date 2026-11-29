@@ -1,7 +1,8 @@
 // Avisos: tudo o que o sistema lembra, num lugar só (o avisos.php). Lê a API (recurso=cadastros: os avisos dos relógios, os
 // grupos e os tipos de lançamento; recurso=config: os lembretes, os relógios, os destinos e as agendas; recurso=opcoes,
-// grupo=avisos: os dias do Encostado e da Vistoria nos três níveis) e monta os Ajustes dos avisos (as abas Esta coleção,
-// Minhas coleções e Sistema, pelo painelNiveis do api.js; gravados pela Configuração, recurso=config, acao=salvar) e três partes:
+// grupo=avisos: os dias do Encostado e da Vistoria e a foto do relógio nas mensagens, nos três níveis) e monta os Ajustes
+// dos avisos (as abas Esta coleção, Minhas coleções e Sistema, pelo painelNiveis do api.js; gravados pela Configuração,
+// recurso=config, acao=salvar) e três partes:
 // os avisos dos relógios (calculados pelas fórmulas, o cadastro da árvore: recurso=avisos), os lembretes (os eventos
 // personalizados da coleção, com hora e repetição: recurso=config, acao=evento_salvar e evento_excluir) e para onde vão
 // (o resumo dos destinos e das agendas, com o caminho para as páginas deles). avisos.php?editar=<id>#form abre um aviso para
@@ -82,7 +83,13 @@ function recarregarAvisos() {
       + campoOpcao(oa.encostado_dias, "encostado_dias", null)
       // a vistoria periódica: cada relógio ativo ganha o aviso Vistoria a cada tantos dias (0 desliga)
       + campoOpcao(oa.vistoria_dias, "vistoria_dias", null, exA("vistoria", t("A vistoria periódica"), t("Com um número de dias, cada relógio ativo ganha o aviso <strong>Vistoria</strong> esses dias depois da última vistoria (sem nenhuma, da data da compra; sem ela, do cadastro): é para olhar o relógio (a bateria, a pilha, o vidro, a pulseira) e nenhum ficar esquecido com algo errado. Registre pelo botão em Hoje é dia de ou várias de uma vez na página Vistorias. 0 desliga.")))));
-    res += el("div", {"id": "ajustes-avisos"}, painelNiveis(dn, ajustes, nivelDoEndereco()));
+    // a foto do relógio nas mensagens, por serviço (os destinos de cada tipo): a do relógio da mensagem vai junto
+    var fotos = el("section", {"class": "cartao-config"}, el("h2", {}, t("Foto do relógio nas mensagens")) + el("div", {"class": "cartao-corpo campos"},
+      campoOpcao(oa.imagem_telegram, "imagem_telegram", null, exA("imagem", t("A foto do relógio nas mensagens"), t("Ligada para um serviço, cada mensagem que sai pelos destinos daquele tipo leva a foto do relógio dela: o do dia, de manhã; o de amanhã, à noite; o do aviso, na hora (o do primeiro item que o destino recebe, se ele tem foto). No Telegram (o destino Telegram), a foto vai com o texto na legenda; no e-mail, anexada; na notificação (Web Push), a imagem grande, onde o aparelho mostra; no webhook, o link dela na âncora {imagem}. O link vale 7 dias e precisa do endereço do sistema (página Sistema).")))
+      + campoOpcao(oa.imagem_email, "imagem_email", null)
+      + campoOpcao(oa.imagem_push, "imagem_push", null)
+      + campoOpcao(oa.imagem_webhook, "imagem_webhook", null)));
+    res += el("div", {"id": "ajustes-avisos"}, painelNiveis(dn, ajustes + fotos, nivelDoEndereco()));
     // ---------- 1. os avisos dos relógios ----------
     var e = null;
     dc.avisos.forEach(function (x) { if (x.id === editar) { e = x; } });

@@ -1,4 +1,4 @@
-<!-- origem: 68aa7e77b79d48ca8e8bc9a5acac4baa4a60daab -->
+<!-- origem: c2bd32d2fd17b051fc00fcf47fe6aad552da393d -->
 <!-- parte 1 -->
 # ⌚ Relojoeiro — Relógios 2
 
@@ -465,10 +465,14 @@ on a server: turn it on, use the page, read the file and turn it off (it grows w
 Each collection creates its destinations and calendars on the **Destinations** and **Calendars** pages. What needs setting up
 on the server:
 
-- **Telegram (a webhook):** create a bot with @BotFather (it gives the token) and find your `chat_id` (send the bot a message
-  and open `https://api.telegram.org/bot<token>/getUpdates`). In **Destinations**, a webhook: method `GET` or `POST`, address
-  `https://api.telegram.org/bot<token>/sendMessage`, the fields `chat_id` = the number and `text` = `{mensagem}`. Any other
-  bridge (n8n, Home Assistant, your own address) works the same: the system sends `{titulo}` and `{mensagem}` where you put
+- **Telegram:** create a bot with @BotFather (it gives the token) and find your `chat_id` (send the bot a message and open
+  `https://api.telegram.org/bot<token>/getUpdates`; in a group, the number starts with `-100`; in a channel, use its `@`, with
+  the bot as administrator). In **Destinations**, a **Telegram** destination, with the chat and the token (encrypted in the
+  database; left blank, it keeps the stored one). It sends the title in bold and the text, in parts when it is long, and the
+  watch photo when `imagem_telegram` is on. Telegram also works as a **webhook** (the old way, which still works): method
+  `GET` or `POST`, address `https://api.telegram.org/bot<token>/sendMessage`, the fields `chat_id` = the number and `text` =
+  `{mensagem}`; but the webhook sends only the text, and the photo needs the Telegram destination. Any other bridge (n8n,
+  Home Assistant, your own address) works the same: the system sends `{titulo}`, `{mensagem}` and `{imagem}` where you put
   them, and considers it sent if the response is 2xx. Long messages are split into parts.
 - **E-mail:** the SMTP server in `config.php` (`SMTP_HOST`, the port, the security, the user and the password; on Gmail and
   Outlook, an app password) and the `EMAIL_REMETENTE`; or `EMAIL_METODO = "mail"`, with a sendmail on the server. With
@@ -538,6 +542,10 @@ applied marker is the structure itself: none of the three columns), also after v
 touching the preferences or the rotation resume times already migrated (choices made later stay as they are); it only counts
 as done with the structure checked, and applying it again changes nothing. In a database without those columns it does not
 even appear.
+
+**The Telegram destination (v70).** Adds the `telegram` destination type and the `destino_telegram` table (the chat and the
+bot token, encrypted). The existing destinations, including a Telegram set up as a webhook, stay as they are. The options
+for the photo in messages need no table: they start off in the three levels.
 
 `schema.sql` and each migration are **a single file for the four databases**: the structure (`CREATE TABLE`, `ALTER TABLE`) is
 written in MySQL's dialect, and [`banco.php`](banco.php) translates it to Postgres, SQLite and Firebird (`AUTO_INCREMENT`,

@@ -41,6 +41,10 @@ define("FUSO", $teste_env("RELOGIOS_FUSO", "America/Sao_Paulo"));
 define("MSG_ENDPOINT", "");
 define("MSG_DESTINATARIO", "");
 define("MSG_TITULO", "Relógios");
+// TESTE_TELEGRAM_URL: um Telegram falso (o testes/foto_mensagens.php), no lugar do api.telegram.org
+if (getenv("TESTE_TELEGRAM_URL") !== false && getenv("TESTE_TELEGRAM_URL") !== "") {
+    define("TELEGRAM_API_URL", getenv("TESTE_TELEGRAM_URL"));
+}
 define("DOCUMENTOS_PASTA", $teste_pasta . "/documentos_" . $teste_db);
 define("BACKUP_PASTA", $teste_pasta . "/copias_" . $teste_db);
 // TESTE_ESTRITO=1 no ambiente: a tradução que falta para com erro (o modo estrito dos idiomas, para conferir um idioma)

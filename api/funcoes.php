@@ -160,13 +160,17 @@ function recebe_legivel($alvo)
 function destino_legivel($d)
 {
     $x = ["id" => $d["id"], "nome" => $d["nome"], "tipo" => $d["tipo"], "tipo_nome" => t(DESTINO_TIPOS[$d["tipo"]]), "ativo" => $d["ativo"], "modelo" => $d["modelo"],
-        "idioma" => $d["idioma"], "fuso" => $d["fuso"] ?? null, "recebe" => recebe_legivel($d), "webhook" => null, "email" => null, "webpush" => null];
+        "idioma" => $d["idioma"], "fuso" => $d["fuso"] ?? null, "recebe" => recebe_legivel($d), "webhook" => null, "email" => null, "webpush" => null, "telegram" => null,
+        // a foto do relógio vai junto por este destino (a opção do tipo dele, em três níveis: imagem_telegram, imagem_email...)
+        "foto" => ["opcao" => DESTINO_OPCAO_FOTO[$d["tipo"]], "ligada" => cfg(DESTINO_OPCAO_FOTO[$d["tipo"]]) === "1"]];
     if ($d["tipo"] === "webhook") {
         $x["webhook"] = ["metodo" => $d["webhook"]["metodo"], "url" => $d["webhook"]["url"], "formato" => $d["webhook"]["formato"], "corpo_json" => $d["webhook"]["corpo_json"],
             "campos" => $d["webhook"]["campos"], "cabecalhos" => array_map(function ($c) { return ["nome" => $c["nome"], "preenchido" => (string)segredo_abrir($c["valor_cifrado"]) !== ""]; },
                 $d["webhook"]["cabecalhos"])];
     } elseif ($d["tipo"] === "email") {
         $x["email"] = ["para" => $d["email"]["para"]];
+    } elseif ($d["tipo"] === "telegram") {
+        $x["telegram"] = ["chat_id" => $d["telegram"]["chat_id"], "token_preenchido" => trim((string)segredo_abrir($d["telegram"]["token_cifrado"])) !== ""];
     } else {
         $u = $d["webpush"]["usuario_id"];
         $x["webpush"] = ["usuario_id" => $u, "usuario" => $u === null ? null : sem_escopo(function () use ($u) { return valor("SELECT login FROM usuario WHERE id = ?", [$u]); }),

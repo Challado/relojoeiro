@@ -77,6 +77,8 @@ jobs:
         run: php testes/reparo_v67.php
       - name: Trava do cron com a primeira consulta presa (o PID e a regra gravados antes; a rodada seguinte acha e mata a travada)
         run: php testes/cron_trava.php
+      - name: Foto do relógio nas mensagens e o destino Telegram (sendPhoto com a foto, o e-mail com o anexo, o link assinado do webhook e do Web Push, nos três níveis)
+        run: php testes/foto_mensagens.php
 
   paridade:
     name: Paridade (SQLite, PostgreSQL, MariaDB)

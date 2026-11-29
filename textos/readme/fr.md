@@ -1,4 +1,4 @@
-<!-- origem: 68aa7e77b79d48ca8e8bc9a5acac4baa4a60daab -->
+<!-- origem: c2bd32d2fd17b051fc00fcf47fe6aad552da393d -->
 <!-- parte 1 -->
 # ⌚ Relojoeiro — Relógios 2
 
@@ -476,12 +476,16 @@ lesquelles se sont répétées, pour la vérification des requêtes (`testes/con
 Chaque collection crée ses destinations et ses agendas sur les pages **Destinations** et **Agendas**. Ce qui demande une
 configuration sur le serveur :
 
-- **Telegram (un webhook) :** créez un bot avec @BotFather (il donne le jeton) et trouvez votre `chat_id` (envoyez un message
-  au bot et ouvrez `https://api.telegram.org/bot<token>/getUpdates`). Dans **Destinations**, un webhook : méthode `GET` ou
-  `POST`, adresse `https://api.telegram.org/bot<token>/sendMessage`, les champs `chat_id` = le numéro et `text` =
-  `{mensagem}`. N'importe quelle autre passerelle (n8n, Home Assistant, votre propre adresse) marche pareil : le système envoie
-  `{titulo}` et `{mensagem}` là où vous les avez mis, et considère l'envoi fait si la réponse est 2xx. Les longs messages sont
-  découpés en parties.
+- **Telegram :** créez un bot avec @BotFather (il donne le jeton) et trouvez votre `chat_id` (envoyez un message au bot et
+  ouvrez `https://api.telegram.org/bot<token>/getUpdates` ; dans un groupe, le numéro commence par `-100` ; dans un canal,
+  utilisez son `@`, avec le bot comme administrateur). Dans **Destinations**, une destination **Telegram**, avec le chat et le
+  jeton (chiffré dans la base ; laissé vide, il garde celui enregistré). Elle envoie le titre en gras et le texte, par parties
+  quand il est long, et la photo de la montre quand `imagem_telegram` est activée. Telegram marche aussi comme **webhook** (la
+  façon d'avant, qui reste valable) : méthode `GET` ou `POST`, adresse `https://api.telegram.org/bot<token>/sendMessage`, les
+  champs `chat_id` = le numéro et `text` = `{mensagem}` ; mais le webhook n'envoie que le texte, et la photo demande la
+  destination Telegram. N'importe quelle autre passerelle (n8n, Home Assistant, votre propre adresse) marche pareil : le
+  système envoie `{titulo}`, `{mensagem}` et `{imagem}` là où vous les avez mis, et considère l'envoi fait si la réponse est
+  2xx. Les longs messages sont découpés en parties.
 - **E-mail :** le serveur SMTP dans le `config.php` (`SMTP_HOST`, le port, la sécurité, l'utilisateur et le mot de passe ;
   sur Gmail et Outlook, un mot de passe d'application) et l'`EMAIL_REMETENTE` ; ou `EMAIL_METODO = "mail"`, avec un sendmail
   sur le serveur. Avec les `IMAP_*`, chaque e-mail envoyé reçoit une copie dans Envoyés. Le master le teste sur la page **Système**,
@@ -561,6 +565,10 @@ dans une base dans cet état (la marque d'application est la structure elle-mêm
 la v68, et retire ce qui restait sans toucher aux préférences ni aux reprises de la rotation déjà migrées (les choix faits
 ensuite restent tels quels) ; elle ne se considère faite qu'avec la structure vérifiée, et l'appliquer à nouveau ne change
 rien. Dans une base sans ces colonnes, elle n'apparaît même pas.
+
+**La destination Telegram (v70).** Ajoute le type de destination `telegram` et la table `destino_telegram` (le chat et le
+jeton du bot, chiffré). Les destinations existantes, y compris un Telegram fait comme webhook, restent telles quelles. Les
+options de la photo dans les messages n'ont pas besoin de table : elles naissent désactivées aux trois niveaux.
 
 Le `schema.sql` et chaque migration sont **un seul fichier pour les quatre bases** : la structure (`CREATE TABLE`,
 `ALTER TABLE`) est écrite dans le dialecte de MySQL, et le [`banco.php`](banco.php) la traduit pour Postgres, SQLite et
