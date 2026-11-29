@@ -282,7 +282,13 @@ function destino_foto($dest, $relogio_id)
         return null;
     }
     $ext = ["image/jpeg" => "jpg", "image/png" => "png", "image/gif" => "gif", "image/webp" => "webp"][$f["tipo"]] ?? "img";
-    $base = trim((string)preg_replace("/[^A-Za-z0-9._-]+/", "-", iconv("UTF-8", "ASCII//TRANSLIT//IGNORE", (string)$f["nome"]) ?: ""), "-.");
+    // o nome do arquivo: o do relógio sem acentos (uma tabela fixa: o iconv com TRANSLIT depende do locale do servidor)
+    $sem_acento = strtr((string)$f["nome"], ["á" => "a", "à" => "a", "â" => "a", "ã" => "a", "ä" => "a", "å" => "a", "é" => "e", "è" => "e", "ê" => "e", "ë" => "e",
+        "í" => "i", "ì" => "i", "î" => "i", "ï" => "i", "ó" => "o", "ò" => "o", "ô" => "o", "õ" => "o", "ö" => "o", "ø" => "o", "ú" => "u", "ù" => "u", "û" => "u",
+        "ü" => "u", "ç" => "c", "ñ" => "n", "ý" => "y", "ÿ" => "y", "Á" => "A", "À" => "A", "Â" => "A", "Ã" => "A", "Ä" => "A", "Å" => "A", "É" => "E", "È" => "E",
+        "Ê" => "E", "Ë" => "E", "Í" => "I", "Ì" => "I", "Î" => "I", "Ï" => "I", "Ó" => "O", "Ò" => "O", "Ô" => "O", "Õ" => "O", "Ö" => "O", "Ø" => "O", "Ú" => "U",
+        "Ù" => "U", "Û" => "U", "Ü" => "U", "Ç" => "C", "Ñ" => "N", "Ý" => "Y", "ß" => "ss"]);
+    $base = trim((string)preg_replace("/[^A-Za-z0-9._-]+/", "-", $sem_acento), "-.");
     return ["relogio_id" => (int)$relogio_id, "relogio" => (string)$f["nome"], "tipo" => (string)$f["tipo"], "dados" => (string)$f["dados"],
         "arquivo" => ($base !== "" ? $base : "relogio-" . (int)$relogio_id) . "." . $ext, "link" => foto_link((int)$relogio_id)];
 }
