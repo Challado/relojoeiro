@@ -908,6 +908,9 @@ table.tabela-dados th.sem-caixa-alta { text-transform: none; letter-spacing: 0; 
 .form-destino .sub-bloco table.compacta:not(.tabela-dados) :is(input, select) { width: 100%; min-width: 0; }
 .config-grade > .previa-msg { min-width: 0; }
 .previa-pedido code { overflow-wrap: anywhere; }
+/* as notas com um caminho ou um endereço em código (a pasta do servidor na agenda do Google) quebram onde precisar */
+:is(.pagina-agendas, .pagina-destinos) .nota code { overflow-wrap: anywhere; }
+.pagina-agendas .campos > * { min-width: 0; }
 .previa-pedido { margin: .4rem 0; }
 .previa-pedido pre { margin: 0; white-space: pre-wrap; }
 .form-grade { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(14rem, 100%), 1fr)); gap: .6rem 1rem; align-items: end; }
