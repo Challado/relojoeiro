@@ -183,8 +183,8 @@ try {
     $tg_id = (int)$tg["id"];
     $leitura = json_encode($api(["recurso" => "destinos"]));
     exigir_foto(strpos($leitura, "AAH-teste") === false, "O token do bot saiu na leitura dos destinos.");
-    $guardado = sem_escopo(function () { return linha("SELECT valor, valor_cifrado FROM destino_campo WHERE nome = 'token'"); });
-    exigir_foto($guardado["valor"] === null && (string)$guardado["valor_cifrado"] !== "" && strpos((string)$guardado["valor_cifrado"], "AAH-teste") === false, "O token foi guardado aberto.");
+    $guardado = sem_escopo(function () { return linha("SELECT valor FROM destino_campo WHERE nome = 'token'"); });
+    exigir_foto((string)$guardado["valor"] !== "" && strpos((string)$guardado["valor"], "AAH-teste") === false, "O token foi guardado aberto.");
     // o campo de um destino pelo nome (e pelo quando, quando há dois com o mesmo nome)
     $campo = function ($d, $nome, $quando = null) {
         foreach ($d["campos"] ?? [] as $c) {

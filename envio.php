@@ -107,7 +107,9 @@ function destino_campos_ler($id)
 {
     return array_map(function ($c) {
         return ["id" => (int)$c["id"], "ordem" => (int)$c["ordem"], "nome" => (string)$c["nome"], "lugar" => rtrim((string)$c["lugar"]), "tipo" => rtrim((string)$c["tipo"]),
-            "valor" => (string)($c["valor"] ?? ""), "valor_cifrado" => $c["valor_cifrado"] ?? null, "quando" => rtrim((string)$c["quando"]), "limite" => (int)$c["limite"],
+            // o segredo fica cifrado na própria coluna valor (uma coluna de texto só: duas não cabem num registro do Firebird)
+            "valor" => rtrim((string)$c["tipo"]) === "segredo" ? "" : (string)($c["valor"] ?? ""), // (um banco que aplicou a v73 no primeiro dia tem ainda a coluna valor_cifrado: vale ela enquanto a valor estiver vazia)
+            "valor_cifrado" => rtrim((string)$c["tipo"]) === "segredo" ? ((string)($c["valor"] ?? "") !== "" ? $c["valor"] : ($c["valor_cifrado"] ?? null)) : null, "quando" => rtrim((string)$c["quando"]), "limite" => (int)$c["limite"],
             "excedente" => rtrim((string)$c["excedente"])];
     }, linhas("SELECT * FROM destino_campo WHERE destino_id = ? ORDER BY ordem, id", [(int)$id]));
 }
@@ -581,9 +583,9 @@ function destino_campos_gravar($destino_id, $campos)
     foreach ($campos as $c) {
         $ordem += 10;
         $segredo = ($c["tipo"] ?? "texto") === "segredo";
-        sql("INSERT INTO destino_campo (destino_id, ordem, nome, lugar, tipo, valor, valor_cifrado, quando, limite, excedente) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            [(int)$destino_id, $ordem, (string)$c["nome"], (string)$c["lugar"], (string)($c["tipo"] ?? "texto"), $segredo ? null : (string)($c["valor"] ?? ""),
-                $segredo ? ($c["cifrado"] ?? (trim((string)($c["valor"] ?? "")) !== "" ? segredo_cifrar((string)$c["valor"]) : null)) : null,
+        sql("INSERT INTO destino_campo (destino_id, ordem, nome, lugar, tipo, valor, quando, limite, excedente) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            [(int)$destino_id, $ordem, (string)$c["nome"], (string)$c["lugar"], (string)($c["tipo"] ?? "texto"),
+                $segredo ? ($c["cifrado"] ?? (trim((string)($c["valor"] ?? "")) !== "" ? segredo_cifrar((string)$c["valor"]) : null)) : (string)($c["valor"] ?? ""),
                 (string)($c["quando"] ?? "sempre"), (int)($c["limite"] ?? 0), (string)($c["excedente"] ?? "cortar")]);
     }
 }

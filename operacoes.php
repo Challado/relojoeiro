@@ -5684,8 +5684,8 @@ function destino_campo_conferir($transporte, $formato, $c, $antes = null)
         $erros[] = t("Campo {1}: o limite é um número de 0 (sem limite) a 99999999 (no texto, caracteres; no arquivo, KB).", [1 => $nome]);
     } elseif ($tipo === "arquivo" && !isset(ENVIO_ARQUIVOS[trim($valor) !== "" ? trim($valor) : "foto"])) {
         $erros[] = t("Campo {1}: o arquivo é um de {2}.", [1 => $nome, 2 => implode(", ", array_keys(ENVIO_ARQUIVOS))]);
-    } elseif (strlen($valor) > 20000) {
-        $erros[] = t("Campo {1}: o valor vai até 20000 caracteres.", [1 => $nome]);
+    } elseif (mb_strlen($valor, "UTF-8") > 8000) {
+        $erros[] = t("Campo {1}: o valor vai até 8000 caracteres.", [1 => $nome]);
     }
     return [["nome" => $nome, "lugar" => $lugar, "tipo" => $tipo, "valor" => $tipo === "arquivo" ? (trim($valor) !== "" ? trim($valor) : "foto") : $valor,
         "quando" => $quando, "limite" => (int)$limite, "excedente" => $excedente], $erros];
@@ -5994,8 +5994,8 @@ function op_destinos($acao, $d)
                 // o segredo com o valor vazio mantém o guardado
                 $cifrado = $segredo ? ($pronto["valor"] !== "" ? segredo_cifrar($pronto["valor"]) : ($antes !== null && $antes["tipo"] === "segredo" ? $antes["valor_cifrado"] : null)) : null;
                 if ($antes !== null) {
-                    sql("UPDATE destino_campo SET nome = ?, lugar = ?, tipo = ?, valor = ?, valor_cifrado = ?, quando = ?, limite = ?, excedente = ? WHERE id = ? AND destino_id = ?",
-                        [$pronto["nome"], $pronto["lugar"], $pronto["tipo"], $segredo ? null : $pronto["valor"], $cifrado, $pronto["quando"], $pronto["limite"], $pronto["excedente"], $campo_id, $id]);
+                    sql("UPDATE destino_campo SET nome = ?, lugar = ?, tipo = ?, valor = ?, quando = ?, limite = ?, excedente = ? WHERE id = ? AND destino_id = ?",
+                        [$pronto["nome"], $pronto["lugar"], $pronto["tipo"], $segredo ? $cifrado : $pronto["valor"], $pronto["quando"], $pronto["limite"], $pronto["excedente"], $campo_id, $id]);
                 } else {
                     destino_campos_gravar($id, [$pronto + ["cifrado" => $cifrado]]);
                     $campo_id = (int)valor("SELECT MAX(id) FROM destino_campo WHERE destino_id = ?", [$id]);

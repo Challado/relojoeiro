@@ -1408,7 +1408,7 @@ CREATE TABLE destino_webhook (
 -- vai (no pedido HTTP: corpo, endereco (a query da URL), cabecalho; no e-mail: para, cc, cco, responder, assunto, corpo,
 -- anexo; no Web Push: titulo, texto, imagem, link; em todos: variavel, que não é enviado e vira a âncora {nome} dos outros
 -- campos e do endereço). tipo: texto, numero, sim_nao e json (no corpo JSON saem com o tipo), arquivo (o valor diz qual: foto,
--- a foto do relógio) e segredo (o valor fica cifrado em valor_cifrado e nunca volta). valor: o modelo, com as âncoras. quando:
+-- a foto do relógio) e segredo (o valor fica cifrado, na própria coluna valor, e nunca volta). valor: o modelo, com as âncoras. quando:
 -- sempre, com_arquivo (só no envio que leva arquivo) ou sem_arquivo. limite: 0 sem limite; no texto, o máximo de caracteres; no
 -- arquivo, o máximo em KB (maior, o envio vai sem ele). excedente: o texto que passa do limite é cortado (cortar) ou continua
 -- em outro envio, sem o arquivo (continuar)
@@ -1420,7 +1420,6 @@ CREATE TABLE destino_campo (
     lugar          ENUM('corpo','endereco','cabecalho','variavel','para','cc','cco','responder','assunto','anexo','titulo','texto','imagem','link') NOT NULL,
     tipo           ENUM('texto','numero','sim_nao','json','arquivo','segredo') NOT NULL DEFAULT 'texto',
     valor          TEXT NULL,
-    valor_cifrado  TEXT NULL,
     quando         ENUM('sempre','com_arquivo','sem_arquivo') NOT NULL DEFAULT 'sempre',
     limite         INT NOT NULL DEFAULT 0,
     excedente      ENUM('cortar','continuar') NOT NULL DEFAULT 'cortar',
