@@ -1613,7 +1613,7 @@ The options **of the collection** (each collection has its own) are on three pag
 
 **The options in three levels.** Each collection option that does not belong to the whole system (the times, the limits, the battery drain, the rotation, the week and the schedule, the alerts, the watch photo in messages, the screens: 45 in all) follows the hierarchy **system → user → collection**: the **master** chooses the system default (in the **System** tab of each page), each **owner** chooses the default of their collections (in the **My collections** tab) and each **collection** can choose its own. The most specific wins; the one above is only a default, never a lock. An empty field **inherits** (the label says where the current value comes from: the user, the system or the factory default); in lists, the first choice is **Inherit (…)**; in time and number fields, the **Inherit** button empties the field. It also applies to members and to the cron, which follow the collection's owner. A new collection is born inheriting everything; existing ones keep the value they had, and migration v58 empties those that matched the factory default (v67 brings rotation on and yesterday's watch into the same hierarchy). Changing a default redoes what depends on it in each collection that inherits (the "closes at" of the wrist and the sun, the end of the smart schedule, the time the rotation came back); a usage time that would leave some collection with the end before the start is refused and nothing changes. Through the API: `config/salvar` with the option's key (the collection), `dono[<chave>]` (the owner; or `conta/alterar` with `opcoes[<chave>]`) and `padroes[<chave>]` (the system, master only); `recurso=opcoes&grupo=<grupo>` returns the options of one subject (`rotina`, `limites`, `telas`, `rodizio` or `avisos`) with each level's choice, what inherits and from where, and `recurso=config` returns those of the Settings. The three levels can go in the same `config/salvar`, all in a single transaction: before saving, the system works out what would apply in each affected collection (all of them, for the system default; the owner's, for the owner's default), and if any of them would become invalid the whole request is refused, changing nothing (not even the time the rotation came back). A field the request does not accept is refused along with the whole request, and the error states the right format: `opcoes[<chave>]` belongs only to `conta/alterar`; `dono[<chave>]`, `padroes[<chave>]` and `parametros[<chave>]` belong only to `config/salvar`. The old formats still work: `rodizio_ativo` and `recupera_ontem` on their own in `conta/alterar` (as `opcoes[...]`) and `parametros[rodizio_ativo]` and `parametros[recupera_ontem]` in the master's `config/salvar` (as `padroes[...]`). Options come in six types: `hora` (HH:MM), `sim_nao` (`1` on, `0` off), `inteiro`, `decimal`, `enum` (one of the values) and `lista` (several of the values, separated by commas, in the order they apply; `colunas_hoje` is a list); when read, each option also brings the text of what applies (`efetivo_texto`: the `0` of a yes/no is **Off**) and, for yes/no, the boolean `ligado`. `recurso=config` returns, as before v67, the whole list of options at each level (`opcoes`, `dono.opcoes` and `sistema.padroes`, with the usual permissions), including those of rotation and alerts, and the `grupos` of all of them, with the translated name: whoever goes through the groups and shows each one's options (like the v66 client) sees all of them, each one once. `grupos_pagina` says which groups the page shows (in the Settings, rotina, limites and telas): those of rotation and alerts stay on their own pages. `recupera_ontem.origem` in `recurso=config` is `colecao`, `usuario` or `sistema` (with no choice at any level, `sistema`).
 
-**One level at a time.** Each of the three pages shows one level at a time, through the tabs at the top: **This collection** (what applies in this collection), **My collections** (only the owner of the open collection: their default for the collections they own) and **System** (master only: the system default). This way each option appears only once on the screen, instead of the collection's, the owner's and the system's one below the other. Switching tabs does not lose what you typed, and the save button saves all levels at once. Whoever is neither owner nor master sees only the collection, without tabs. In the menu, **Settings › My collections** opens the owner's tab directly. **My account** keeps only what belongs to the person (the e-mail, the language, the time zone, the password, their own e-mail server), with the way to the **My collections** tab of each page.
+**One level at a time.** Each of the three pages shows one level at a time, through the tabs at the top: **This collection** (what applies in this collection), **My collections** (only the owner of the open collection: their default for the collections they own) and **System** (master only: the system default). This way each option appears only once on the screen, instead of the collection's, the owner's and the system's one below the other. Switching tabs does not lose what you typed, and the save button saves all levels at once. Whoever is neither owner nor master sees only the collection, without tabs. In the menu, **Settings › My collections** opens the owner's tab directly. **My account** keeps only what belongs to the person (the e-mail, the Telegram, the language, the time zone, the password, the summary of the e-mail servers), with the way to the **My collections** tab of each page.
 
 Left out on purpose: what belongs to the whole system by nature (the password strength, the system address, the cron rounds and the operation parameters, on the **System** page), the language and the time zone (they follow the person looking: their choice, then the collection's, then the system's) and what can only stay in `config.php` (the database, the keys, the folders and the e-mail).
 
@@ -1690,33 +1690,76 @@ At the top of the **Alerts** page, the **Alert settings** box holds the alert op
 
 Everything the system reminds you of is together on the **Alerts** page (in the menu), in three parts: the **watch alerts** (the ones it
 works out by itself from each watch's data: wind, charge, change the battery...), the **reminders** (the custom events, below)
-and **Where they go**, the summary of the destinations and the calendars, which have pages of their own:
+and **Where they go**, the summary of the destinations and the calendars. Setting them up is in **Alerts › Where they go**, four
+tabs in a single bar (each one is a page, and the current one is highlighted):
+
+| Tab | What it has |
+|---|---|
+| **Destinations** (`destinos.php`) | the collection's message destinations, as many as you want: webhooks, e-mails, Web Push and Telegram |
+| **Calendars** (`agendas.php`) | the calendars: Google, CalDAV, Outlook and the ICS link, as many as you want |
+| **E-mail servers** (`servidores_email.php`) | your e-mail servers (Gmail, Outlook, the provider's), as many as you want, one of them the **default** |
+| **What goes where** (`para_onde.php`) | the table of message types (rows) by destinations and calendars (columns): one click on each cell sends or removes that type there; the last row chooses each destination's photo |
 
 - **Destinations** (`destinos.php`): where the collection's messages go, each with its own language and its own time zone (of the times in the text). Each destination is a **webhook** (an HTTP request:
-  n8n, Home Assistant, any bridge), an **e-mail** (through the e-mail server of the collection's owner, in My account, otherwise through the one in `config.php`), **Web Push** (the
+  n8n, Home Assistant, any bridge), an **e-mail** (through an e-mail server of the collection's owner, the one the destination chooses in **Goes out through the server**; empty, their default; with none, the one in `config.php`), **Web Push** (the
   notifications on the phone and in the browser of someone who sees the collection) or **Telegram** (the bot and the chat: it sends the text through the bot and, with the photo on, the watch photo along). Each has the name, **On**, the
-  **language**, the **default message** (with the placeholders `{acao}`, `{relogio}`, `{motivo}`, `{carga}`, `{ate}`,
+  **language**, the **Watch photo** (follows the service option, or **Goes** and **Does not go** just for it), the **default message** (with the placeholders `{acao}`, `{relogio}`, `{motivo}`, `{carga}`, `{ate}`,
   `{link}`...; the **Insert placeholder** button shows them all) and **What it receives**: each type of alert (the watch of the
   day, the eve, each alert in the definitions and each custom event), with **Customize**, which opens that alert's own text on
   that destination. **Send a test**, **Send the morning one now** and **Send the night one now** test right away, and **How it
-  goes out today** shows the text of each time (and, with the photo on, which watch it comes from).
+  goes out today** shows the text of each time (and, with the photo on, which watch it comes from; in the webhook, the **Request preview**, below).
 - **Calendars** (`agendas.php`): **Google Calendar**, a **CalDAV** (Nextcloud, **iCloud**, Fastmail), **Outlook** (Microsoft
   365, Outlook.com) or an **ICS link** (an address to subscribe to in any calendar app, even Google and Outlook). Each has the
   name, **On**, **Events up to how many days ahead** (30 on a new one), the language, the **event template** (the first line is
   the title; the rest, the description) and **What it receives**. **Sync now**, **Create a test event** (10 minutes from now)
   and **Remove the test event**; below, **What has to be in it now**. The system creates, updates and deletes only the events
   it created itself; the ones already past stay, as history.
+- **E-mail servers** (`servidores_email.php`): each server has the name (like My Gmail), **Default**, the SMTP server, the
+  port, the security, the user, the password and the sender, with **Test the connection (without sending anything)** and **Send a
+  test e-mail**. The default one carries your invitations, the access requests, **Forgot my password** and the e-mail
+  destinations that do not choose another; the first one you add is already the default, and when the default is deleted, the
+  first of the others (by name) becomes it. When a server is deleted, the destinations that went out through it go back to the
+  default. Servers belong **to each person** (a collection's e-mail destinations choose among its owner's). Whoever had the
+  previous own server (a single one, in My account) finds it as **My server**, the default.
+- **What goes where** (`para_onde.php`): a single table, with the watch of the day, the eve, each alert and each event in the
+  rows and each destination and calendar in the columns. A cell with ✓ goes; with —, it does not; the click saves the opposite
+  right away (each one's text, the own template, stays as it was). The last row, **Watch photo**, has in each destination the
+  list **Follows the service**, **Goes** and **Does not go**.
 
-The passwords, keys and tokens of the calendars, the Telegram bot token and the webhook headers are **encrypted in the
-database** and never go back to the screen. How to set up each service on the server: see [Destinations and calendars on the
+#### The webhook: To whom, {telegram} and the file types
+
+| In the webhook | What it does |
+|---|---|
+| **To whom** | the people who see the collection, each with a box: **one request goes out for each person ticked**, with their `{telegram}`. None ticked: it goes to the collection owner. The table shows who has the Telegram set. |
+| `{telegram}` | the **person's Telegram**, the **Telegram** field in **My account**: the user's @ (like `@maria_silva`) or the chat number (like `123456789`). Whoever does not have it is left out of the sending, and the sending error says who. |
+| **File types** | one row per type (**Image**, **Document**, **Video**, **Audio**): **Sends** (whether the file of that type goes) and the value of `{arquivo_tipo}` (what your bridge expects, like `foto` or `documento`; empty: the factory one, `foto`, `documento`, `video`, `audio`). Today only the watch photo goes (an image); the others are ready for the next files. |
+| `{arquivo_tipo}` | the value of the type of the attached file; with no file, empty. |
+| **Request preview** | in **How it goes out today**, collapsed: for each person, the method, the address and the fields already replaced (with the real `{telegram}` and `{mensagem}`), the file (the name, the type and the size) and the header names (the value never shows); the person without Telegram shows up with the reason. The API builds it. |
+
+The anchors `{titulo}`, `{mensagem}`, `{imagem}`, `{telegram}` and `{arquivo_tipo}` work in the fields, in the JSON body and in the
+address (in the URL, already encoded). An example, the Telegram alert bridge (an `alerta.php` that receives multipart):
+
+| Field | Value | When it goes |
+|---|---|---|
+| `destinatario` | `{telegram}` | always |
+| `mensagem` | `{mensagem}` | only without the file |
+| `conteudo` | `{mensagem}` | only with the file |
+| `tipo_anexo` | `{arquivo_tipo}` | only with the file |
+
+With the **File field** `anexo`, Image with the value `foto` and Maria and João in **To whom**, two requests go out: Maria's
+with `destinatario=@maria_silva`, `conteudo` (the text), `tipo_anexo=foto` and the photo in `anexo`; João's, the same, with
+his Telegram.
+
+The passwords, keys and tokens of the calendars, the Telegram bot token, the e-mail server passwords and the webhook
+headers are **encrypted in the database** and never go back to the screen. How to set up each service on the server: see [Destinations and calendars on the
 server](#destinations-and-calendars-on-the-server).
-
 #### The watch photo in messages
 
 Each message can carry the **photo of its watch**: the day's, in the morning; tomorrow's, at night; the alert's, on the spot
 (the watch of the first item the destination receives, if it has a photo). It is turned on **per service**, in the **Alert
 settings** (**Alerts** page), in the usual three levels (**This collection**, **My collections** and **System**):
-`imagem_telegram`, `imagem_email`, `imagem_push` and `imagem_webhook`, all off from the factory.
+`imagem_telegram`, `imagem_email`, `imagem_push` and `imagem_webhook`, all off from the factory. Each destination can also choose
+just for itself (**Watch photo**: **Goes** or **Does not go**), above the service option.
 
 | Service | How the photo goes |
 |---|---|
@@ -1728,7 +1771,7 @@ settings** (**Alerts** page), in the usual three levels (**This collection**, **
 Web Push and the webhook carry a **link**, not the photo: a public, signed address (`api.php?recurso=imagem&...`) that opens
 without login, is valid for **7 days** and shows only that photo. It needs the system address (**System › System
 address**); without it, the cron has no way to build the link, and the message goes out without the photo. On the
-**Destinations** page, each destination says whether the photo goes along, and **How it goes out today** shows which watch.
+**Destinations** page, each destination says whether the photo goes along (and whether it is its own choice or the service's), and **How it goes out today** shows which watch.
 
 **Reminders** (the custom events, on the **Alerts** page): your own reminders (clean the straps, review the collection), with a name, when they fire
 (once, every day, on weekdays, on a day of the month or every N days), the time and, if you want, a watch. The table shows
@@ -1958,8 +2001,10 @@ On a computer, every page uses the whole width of the window, with a minimum mar
 | **History** (`historico.php`) | A watch's timeline: in use by the rotation, in use outside the plan (on the wrist without being the watch of the day), on the winder, in the sun, at rest, and each winding, charge and battery change. It shows how much time and what percentage it spent in each state, with a period and state filter. |
 | **Alerts** (`avisos.php`) | Everything the system reminds you of, in one place: the **Alert settings** box (Idle and the inspection, in the level tabs), the **watch alerts** (the definition: the date formula, the lead time, the text, the entry that resolves it, *right away*...), the **reminders** (the custom events, with a time and a repetition) and **Where they go** (the message destinations and the calendars, with the links to their pages). See [Messages and calendars](#messages-and-calendars). |
 | **Settings** (`configuracao.php`) | The collection's options (the daily routine, the limits and calculations, the screens, the language), in the **This collection**, **My collections** (the owner) and **System** (the master) tabs, the summary of the alerts, the reminders and the messages (with the way to the **Alerts** page) and the button that applies the database migrations. See [Settings, option by option](#settings-option-by-option). |
-| **Destinations** (`destinos.php`, opened from the Alerts page) | Where the collection's messages go: each webhook, e-mail, Web Push or Telegram, with the message, the language, what it receives, the tests and how it goes out today. See [Messages and calendars](#messages-and-calendars). |
-| **Calendars** (`agendas.php`, opened from the Alerts page) | The collection's calendars (Google, CalDAV, Outlook, ICS link), with the event template, what it receives, the sync, the test event and what has to be in it now. |
+| **Destinations** (`destinos.php`, tab of **Alerts › Where they go**) | Where the collection's messages go: each webhook (with **To whom**, the **File types** and the **Request preview**), e-mail (with the server it goes out through), Web Push or Telegram, with the message, the language, the watch photo, what it receives, the tests and how it goes out today. See [Messages and calendars](#messages-and-calendars). |
+| **Calendars** (`agendas.php`, tab of **Alerts › Where they go**) | The collection's calendars (Google, CalDAV, Outlook, ICS link), with the event template, what it receives, the sync, the test event and what has to be in it now. |
+| **E-mail servers** (`servidores_email.php`, tab of **Alerts › Where they go**) | Your e-mail servers, as many as you want, one of them the default, each with the connection test and the test e-mail. |
+| **What goes where** (`para_onde.php`, tab of **Alerts › Where they go**) | The table of message types by destinations and calendars, one click on each cell, and each destination's watch photo. |
 | **Rotation modes** (`modos.php`, menu **Rotation**) | The rotation modes: the table (the active mode marked, the type, the criterion, the weeks and where it chooses from) with **Edit**, **Activate** and **Delete**, and a mode's form, with its type's screen: the name and the type; where to choose from (per stretch or per weekday), the schedule's period or the hand-written script with **Test on all watches**; the weeks ahead (with the list of weeks); the choice criterion and the cycle; and, in the ready-made types, the generated script (read-only, with **copy this script** to a Custom one). See [The rotation modes](#the-rotation-modes). |
 | **Simulator** (`simulador.php`, menu **Rotation**) | Compares scenarios (a mode with the way, the cycle, the weeks, the scale days, the guarantee and the watches in the draw you want) in the same period, without saving anything: the comparison with the best of each measure, the days side by side and each watch. **Apply this one** saves the chosen one exactly as simulated. See [The simulator](#the-simulator). |
 | **Rotation settings** (`rodizio.php`, menu **Rotation**) | The rotation options (rotation on, yesterday's watch, the day off, the same-day change, the week and the schedule, the draw and the guarantee), in the same three tabs as the Settings. See [Rotation settings](#rotation-settings). |
@@ -2222,7 +2267,7 @@ curl -u user:password -G "http://server/relojoeiro/api.php" -d recurso=calcular 
 | `autonomia` | how long each watch lasts, in seconds, trimmed for outside systems (`relogio=` one id or several; without it, all) |
 | `historico` | a watch's timeline, with the time in each state. `relogio=` (one id or several; `relogio_id` also works; without it, all), `de=` and `ate=` (date, or date and time: the stretch that crosses the period comes in), `estado=` (`rodizio`, `pulso`, `repouso`, `marca` or a session type like `winder` and `sol`; one or several; `linha_estado` also works), `ordem=` (`desc`, the default, or `asc`), `limite=` (default 100, maximum 1000) and `pagina=` |
 | `criterios` | the criteria sets and each watch's score with the calculation |
-| `eventos`, `destinos`, `agendas` | the custom events; the message destinations, with what each one receives and today's preview; the calendars, with what has to be in each one |
+| `eventos`, `destinos`, `agendas`, `para_onde` | the custom events; the message destinations, with what each one receives and today's preview (in the webhook, the request preview), the owner's e-mail servers and who sees the collection; the calendars, with what has to be in each one; What goes where (the message types by the destinations and calendars, and each destination's photo) |
 | `ics` | the calendar of an ICS link calendar (without login, by the link's key) |
 | `config`, `cron` | the collection's settings (with the summary of the destinations and calendars and the cron status: never ran, stopped or running); the cron runs, with the period's summary. In `cron`: `de=` and `ate=` (date, or date and time), `situacao=` (`atividade`, the default; `erro`, `nada` or `todas`), `busca=` (text in the log), `limite=` (default 100, maximum 1000) and `pagina=`; each also works with `cron_` in front (`cron_de`...) |
 | `opcoes` | the collection options of one subject (`grupo=`: `rotina`, `limites`, `telas`, `rodizio` or `avisos`; one or more, separated by commas) in the three levels: the collection, the owner's default and the system's (each level with `pode_mudar`), and in each option the choice, what applies and where it comes from. It is what the Rotation settings and Alerts pages read |
@@ -2249,7 +2294,7 @@ curl -u user:password -G "http://server/relojoeiro/api.php" -d recurso=calcular 
 | `sql` | master only: the database, what SQL through the API accepts now, the tables and the log of the latest runs (`limite`); `tabela=`: its columns |
 | `documento` | a document's file (`id=<id>`): to show (image, video, audio, PDF, text) or to download (the rest, or with `baixar=1`); `mini=1` is the photo's thumbnail. It serves pieces (Range), so the video can skip ahead |
 | `usuarios`, `migracoes` | the master: the accounts panel, each with what it has and the password hash (to migrate with the same password: see [The users and the passwords](#the-users-and-the-passwords)); the others, only their own account; the migrations still to apply |
-| `conta`, `colecoes`, `aprovacoes` | My account (the collections, the trees, the requests, the tokens, the remembered devices, the Web Push devices, the own e-mail server; `parte=menu`: only the menu's part); the collections and the trees; the Approvals page |
+| `conta`, `colecoes`, `aprovacoes` | My account (the collections, the trees, the requests, the tokens, the remembered devices, the Web Push devices, the e-mail servers; `parte=menu`: only the menu's part); the collections and the trees; the Approvals page |
 | `manifest`, `sw` | the app on the phone, no login: the manifest (JSON; with the remembered device's cookie, the `start_url` already gets in) and the *service worker* (JavaScript). See [The app on the phone](#the-app-on-the-phone) |
 | `cadastro` | the open sign-up, without login: whether it is open and the invitation (`convite=<token>`); no list of accounts or collections (the access request is by the code the owner gave) |
 | `instalacao` | the installation status: the database, whether it is empty, installed and up to date, how many users and the next step. It also answers with the database empty, with the token |
@@ -2292,10 +2337,10 @@ curl -u user:password -G "http://server/relojoeiro/api.php" -d recurso=calcular 
 | `formulas` | `nova`, `alterar`, `excluir` |
 | `criterios` | `conjunto_criar`, `conjunto_excluir`, `param_novo`, `param_excluir`, `param_pesos`, `sub_novo`, `sub_excluir`, `sub_medida`, `sub_mover`, `sub_pesos`, `faixas`, `ordem`, `restaurar` |
 | `config` | `salvar` (`<chave>`: the collection; the owner also `dono[<chave>]`: the default of their collections; the master also `padroes[<chave>]`: the system default, and `parametros[<chave>]`: the system's operating parameters; all in one transaction, and a field that does not belong to this request refuses the whole request), `evento_salvar`, `evento_excluir` |
-| `destinos` | `salvar` (webhook, e-mail or Web Push, with what it receives), `testar` (`qual=`: text, morning or night), `excluir` |
-| `agendas` | `salvar` (Google, CalDAV, Outlook or ICS), `sincronizar`, `teste_criar`, `teste_remover`, `novo_link` (ICS), `outlook_conectar`, `excluir` |
+| `destinos` | `salvar` (webhook, e-mail, Web Push or Telegram, with what it receives and the `foto`; the webhook with `pessoa_id[]`, `tipo_envia[<tipo>]` and `tipo_valor[<tipo>]`; the e-mail with `servidor_id`), `testar` (`qual=`: text, morning or night), `marcar` (`tipo`, `envia`: one cell of What goes where), `foto`, `excluir` |
+| `agendas` | `salvar` (Google, CalDAV, Outlook or ICS), `marcar`, `sincronizar`, `teste_criar`, `teste_remover`, `novo_link` (ICS), `outlook_conectar`, `excluir` |
 | `usuarios` | `salvar` (with the `senha`, or with another system's `senha_hash`; the first user, with the token, is the master) and, master only: `alterar`, `oficializar`, `prorrogar`, `voltar_demo`, `bloquear`, `transferir`, `dar_acesso`, `excluir` |
-| `conta` | `alterar` (e-mail, language, `nivel`: the interface mode, password, `opcoes[<chave>]`: the default for the collections they own; all in one transaction, and a field that does not belong to this request refuses the whole request), `token_criar`, `token_revogar`, `aparelho_lembrar` (the app on the phone: this device's key in a cookie, which gets in without the password), `aparelho_esquecer`, `push_inscrever`, `push_cancelar`, `push_testar`, `smtp_salvar` (the own e-mail server; `proprio=0` goes back to the system's), `smtp_testar`, `excluir`; master only: `email_testar`, `vapid_gerar` |
+| `conta` | `alterar` (e-mail, language, `nivel`: the interface mode, password, `opcoes[<chave>]`: the default for the collections they own; all in one transaction, and a field that does not belong to this request refuses the whole request), `token_criar`, `token_revogar`, `aparelho_lembrar` (the app on the phone: this device's key in a cookie, which gets in without the password), `aparelho_esquecer`, `push_inscrever`, `push_cancelar`, `push_testar`, `smtp_salvar` (the default e-mail server; `proprio=0` deletes it), `smtp_testar`, `servidor_salvar`, `servidor_excluir` and `servidor_testar` (the e-mail servers, several, one default), `excluir`; master only: `email_testar`, `vapid_gerar` |
 | `colecoes` | `criar`, `renomear`, `excluir`, `arvore_copiar`, `arvore_renomear`, `arvore_excluir` |
 | `acessos`, `convites`, `pedidos` | `remover`, `sair`; `convidar`, `aprovar`, `recusar`, `reenviar`, `cancelar`, `aceitar`; `pedir`, `aprovar`, `recusar`, `cancelar` |
 | `cadastro` | without login: `criar_conta`, `esqueci_senha`, `nova_senha` |
@@ -2532,7 +2577,7 @@ on a server: turn it on, use the page, read the file and turn it off (it grows w
 
 ### Destinations and calendars on the server
 
-Each collection creates its destinations and calendars on the **Destinations** and **Calendars** pages. What needs setting up
+Each collection creates its destinations and calendars in **Alerts › Where they go** (the **Destinations** and **Calendars** tabs). What needs setting up
 on the server:
 
 - **Telegram:** create a bot with @BotFather (it gives the token) and find your `chat_id` (send the bot a message and open
@@ -2542,25 +2587,27 @@ on the server:
   watch photo when `imagem_telegram` is on. Telegram also works as a **webhook** (the old way, which still works): method
   `GET` or `POST`, address `https://api.telegram.org/bot<token>/sendMessage`, the fields `chat_id` = the number and `text` =
   `{mensagem}`; but that webhook sends only the text, and the photo needs the Telegram destination. Any other bridge (n8n,
-  Home Assistant, your own address) works the same: the system sends `{titulo}`, `{mensagem}` and `{imagem}` where you put
+  Home Assistant, your own address) works the same: the system sends `{titulo}`, `{mensagem}`, `{imagem}`, `{telegram}` and `{arquivo_tipo}` where you put
   them, and considers it sent if the response is 2xx. Long messages are split into parts.
 - **A bridge that accepts attachments** (your own Telegram intermediary, an n8n): receives the photo as a file. In the
   webhook, method `POST`, the **multipart** format, the **File field** with the name the bridge expects (for example,
   `anexo`), the **Maximum file size** it accepts (for example, 2048 KB), its token in a **header** (stored encrypted) and, in
   each field, **when** it goes: **always** (the recipient), **only with the file** (the attachment type, the caption with
   `{mensagem}`) or **only without the file** (the usual text). With `imagem_webhook` on and the watch having a photo, one
-  request goes with the photo and its fields; without a photo, or larger than the limit, only the text goes.
+  request goes with the photo and its fields; without a photo, or larger than the limit, only the text goes. To send to each person on their own Telegram, put `{telegram}` in the recipient and tick the people in **To whom** (each one sets their Telegram in **My account**); the attachment type can come from `{arquivo_tipo}` (the **File types** table).
 - **E-mail:** the SMTP server in `config.php` (`SMTP_HOST`, the port, the security, the user and the password; on Gmail and
   Outlook, an app password) and the `EMAIL_REMETENTE`; or `EMAIL_METODO = "mail"`, with a sendmail on the server. With
   `IMAP_*`, each e-mail sent gets a copy in Sent. The master tests it on the **System** page, under **E-mail server**: the box shows what the system read from `config.php` (the method, the sender, SMTP, IMAP and POP; the passwords only as *set* or not) and points out what is wrong or missing (no `EMAIL_METODO`, a port that does not match the security, an empty password, PHP without `openssl`...). **Test the connections** signs in to SMTP, to IMAP (and checks the Sent folder) and to POP without sending anything; **Send a test e-mail** really sends one to the address you type. Then come the result of each part and the **conversation with the servers**, line by line (without the password), to find where it stopped.
-- **Your own e-mail server:** by default, the e-mails each person sends (the e-mail destinations of their collections, the
-  invitations, the access requests and the answers to them) go out through the system's server. Whoever prefers uses their
-  own, in **My account › Sending my e-mails**: **My server (SMTP)**, the server, the port, the security, the user, the
-  password and the sender (on Gmail: `smtp.gmail.com`, 587, TLS, your e-mail and an app password; on Outlook:
-  `smtp-mail.outlook.com`, 587, TLS). The password is stored encrypted in the database and is not shown again (left blank,
-  it keeps the stored one); **Send a test e-mail** checks it. **The system's server** goes back to the default. Whoever is
-  not the master only uses servers on the internet, nothing on the server's network; the copy in Sent (`IMAP_*`) is only for
-  the system's server.
+- **Your own e-mail servers:** by default, the e-mails each person sends (the e-mail destinations of their collections,
+  the invitations, the access requests and the answers to them) go out through the system's server. Whoever prefers adds
+  their own, as many as they want, in **Alerts › Where they go › E-mail servers**: the name, **Default**, the server, the port,
+  the security, the user, the password and the sender (on Gmail: `smtp.gmail.com`, 587, TLS, your e-mail and an app password;
+  on Outlook: `smtp-mail.outlook.com`, 587, TLS). The default one carries the invitations, the requests and Forgot my password;
+  each e-mail destination chooses which one it goes out through. The password is stored encrypted in the database and is not
+  shown again (blank keeps the stored one); **Send a test e-mail** checks each one. With none, the system's server comes back.
+  **My account › Sending my e-mails** shows where your e-mails go out now and leads to the list. Whoever is not the master
+  only uses servers on the internet, nothing on the server's network; the copy in Sent (the `IMAP_*`) is only for the
+  system's server.
 - **Web Push:** the site has to open over **https**. The master generates the keys in **My account › Web Push keys** and copies
   the two lines into `config.php`. Then each person turns on the notifications on their device, in **My account** (on the
   iPhone, first add the site to the home screen), and a Web Push destination sends to the devices of whoever it points to.
@@ -2626,6 +2673,13 @@ for the photo in messages need no table: they start off in the three levels.
 **The webhook with a file (v71).** Adds to the webhook the `multipart` format, the file field and its maximum size, and to
 each webhook field the **when** (always, only with the file, only without it). The existing webhooks stay the same: the
 fields, always, and no file.
+
+**Alerts › Where they go (v72).** E-mail servers become several per person (the `email_servidor` table, with the name and the
+default): the previous own server (`usuario_smtp`, one per person) becomes the first one, **My server**, the default, with the
+password as it was, and the old table goes away. The e-mail destination gains the server it goes out through (empty: the
+default); every destination gains its own photo choice (empty: follows the service option); the webhook gains the file types
+(`destino_webhook_tipo`) and To whom (`destino_pessoa`); and the person, the Telegram (`usuario.telegram`). Existing
+destinations stay the same: the photo by the option, every file type going with the factory value and the webhook to the owner.
 
 `schema.sql` and each migration are **a single file for the four databases**: the structure (`CREATE TABLE`, `ALTER TABLE`) is
 written in MySQL's dialect, and [`banco.php`](banco.php) translates it to Postgres, SQLite and Firebird (`AUTO_INCREMENT`,
@@ -3064,7 +3118,7 @@ bigger cycles, which no `CHECK` reaches) and the ones for the optional links.
 | [`banco.php`](banco.php) | the database: the connection to MySQL, Postgres, SQLite or Firebird, and the translation of SQL from one to another |
 | [`operacoes.php`](operacoes.php) | the rules of each write: validations and messages |
 | [`cron.php`](cron.php) | the plan, the day's session, the morning and evening rounds, the events, the calendar and the documents' upkeep |
-| `index.php`, `plano.php`, `desejos.php`, `estatisticas.php`, `hora.php`, `acessorios.php`, `winders.php`, `programas.php`, `movimentos.php`, `galeria.php`, `passaporte.php`, `ficha.php`, `documentos.php`, `historico.php`, `avisos.php`, `modos.php`, `configuracao.php`, `destinos.php`, `agendas.php`, `criterios.php`, `grupos.php`, `cadastros.php`, `execucoes.php`, `conta.php`, `aprovacoes.php`, `usuarios.php`, `cadastro.php` | the pages (only the skeleton; `cadastro.php` is the public one) |
+| `index.php`, `plano.php`, `desejos.php`, `estatisticas.php`, `hora.php`, `acessorios.php`, `winders.php`, `programas.php`, `movimentos.php`, `galeria.php`, `passaporte.php`, `ficha.php`, `documentos.php`, `historico.php`, `avisos.php`, `modos.php`, `configuracao.php`, `destinos.php`, `agendas.php`, `servidores_email.php`, `para_onde.php`, `criterios.php`, `grupos.php`, `cadastros.php`, `execucoes.php`, `conta.php`, `aprovacoes.php`, `usuarios.php`, `cadastro.php` | the pages (only the skeleton; `cadastro.php` is the public one) |
 | `relojinho.js` | the little watch of the bar and the favicon: 24 kinds of watch drawn in canvas, with the right time, one per hour (in order, drawn or without repeating) |
 | `sw.js`, `offline.html`, `icone-*.png` | the app on the phone: the *service worker* (served by `recurso=sw`, with the version in front: the screens' cache, the no-connection page and the Web Push), the **No connection** page and the icons (192, 512 and 180 px) |
 | `ajuda.php` | the help page: only the skeleton; `ajuda.js` asks the API for the text (`recurso=manual`: the README's sections for users, already in HTML, converted in `lib.php`) |

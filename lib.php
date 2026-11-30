@@ -1293,7 +1293,7 @@ $MIGRACOES = [
     "v34" => ["migracao_v34.sql", tk("os documentos dos calibres (o manual técnico, a ficha de serviço, as fotos do movimento: na página Documentos do calibre, e em todos os relógios com ele), a categoria Manual técnico, e os campos do movimento (campo.calibre: os que o formulário do calibre mostra, com a Configuração calibre_campos em só os do movimento, o padrão)"), "campo.calibre", "migracao_v34_dados"],
     "v35" => ["migracao_v35.sql", tk("os serviços e diagnósticos: cada intervenção num relógio (revisão, troca de pilha, teste de estanqueidade, regulagem, polimento, reparo, diagnóstico), com quem fez, o que foi feito, a mão de obra, as peças trocadas e o custo de cada uma, o teste de estanqueidade (aprovado ou reprovado e a pressão), a marcha antes e depois, a garantia e os documentos; a resistência à água declarada vira um campo do cadastro, separada da estanqueidade comprovada; as funções ULTIMO_SERVICO e CUSTO_SERVICOS, e o total Custo dos serviços"), "servico", "migracao_v35_dados"],
     "v36" => ["migracao_v36.sql", tk("a reserva medida: o teste da reserva de marcha do mecânico (cheio, por qual protocolo, até parar), com a mediana dos testes como a estimativa do relógio e a confiança, sem mexer no valor do calibre; as observações da energia (parou, o indicador de carga baixa), também no solar, que não se calibra; e as funções RESERVA_MEDIDA e RESERVA_TESTES"), "reserva_teste"],
-    "v37" => ["migracao_v37.sql", tk("o servidor de e-mail próprio de cada pessoa (Minha conta): quem quiser põe o SMTP dele (o Gmail, o Outlook, o do provedor), e os e-mails dele saem por ele (os destinos de e-mail das coleções dele, os convites e os pedidos que ele manda, os da própria conta); sem ele, vale o servidor do sistema, o do config.php"), "usuario_smtp"],
+    "v37" => ["migracao_v37.sql", tk("o servidor de e-mail próprio de cada pessoa (Minha conta): quem quiser põe o SMTP dele (o Gmail, o Outlook, o do provedor), e os e-mails dele saem por ele (os destinos de e-mail das coleções dele, os convites e os pedidos que ele manda, os da própria conta); sem ele, vale o servidor do sistema, o do config.php"), "usuario_smtp|email_servidor"],
     "v38" => ["migracao_v38.sql", tk("o modo da interface de cada pessoa (Minha conta): o básico mostra o dia a dia (cadastrar, marcar o uso, a manutenção, escolher um rodízio pronto) e o avançado também as fórmulas, os roteiros, os critérios, as simulações e os totais; o motor é o mesmo"), "usuario.nivel"],
     "v39" => ["migracao_v39.sql", tk("o timegrapher: as medições de um timegrapher de bancada (a marcha, a amplitude, o erro de batida, as batidas por hora e o ângulo de levantamento, em cada posição), digitadas na mão ou importadas do CSV do aparelho, com a média e a diferença entre as posições de cada sessão"), "timegrapher"],
     "v40" => ["migracao_v40.sql", tk("o login e o e-mail de cada conta sem espaços nas pontas também no banco (a regra ck_usuario_aparados), e nunca duas contas com o mesmo login ou e-mail: o login de uma também não pode ser o e-mail de outra (os dois servem para entrar)"), "sistema.chave=migracao_v40", "migracao_v40"],
@@ -1328,6 +1328,7 @@ $MIGRACOES = [
     "v69" => ["migracao_v69.sql", tk("o reparo da v67 que se deu por aplicada antes de terminar (a versão antiga dela gravava a marca com colunas antigas do usuário ainda no banco): tira as regras e as colunas que sobraram (rodizio_ativo, rodizio_retomado_em e recupera_ontem), sem mexer nas preferências nem nas retomadas já migradas, e só se dá por feita com a estrutura conferida; num banco sem essas colunas ela nem aparece"), "php=migracao_v69_feita", "migracao_v69_dados"],
     "v70" => ["migracao_v70.sql", tk("o destino Telegram (o bot e o chat, com o token guardado cifrado), que manda o texto pelo bot e, com a foto ligada, a foto do relógio junto, com o texto na legenda; e a foto do relógio nas mensagens, ligada ou não para cada serviço (Telegram, e-mail, notificação do Web Push e webhook), em três níveis (padrão do sistema, preferência do usuário e escolha da coleção), de fábrica desligada"), "destino_telegram"],
     "v71" => ["migracao_v71.sql", tk("o webhook com arquivo: o formato multipart (formulário com arquivo, no POST e no PUT), o campo em que a foto do relógio vai e o tamanho máximo dela, e em cada campo quando ele vai (sempre, só com o arquivo ou só sem ele); a ponte que aceita anexo, como o intermediário do Telegram, recebe a foto, não só o link"), "destino_webhook_campo.quando"],
+    "v72" => ["migracao_v72.sql", tk("Avisos › Para onde vão: vários servidores de e-mail por pessoa (um padrão; cada destino de e-mail escolhe por qual sai; o servidor próprio de antes vira o primeiro), os tipos de arquivo de cada webhook (se vai e o valor da âncora {arquivo_tipo}), a foto do relógio por destino (segue o serviço, sim ou não) e, no webhook, para quem vai, com o Telegram de cada pessoa (Minha conta) na âncora {telegram}"), "sistema.chave=migracao_v72", "migracao_v72_dados"],
 ];
 
 // O menos usado nas árvores que já existiam: as fórmulas dias_de_uso e menos_usado (as do modelo.json, no idioma da árvore) e o
@@ -1413,6 +1414,65 @@ function migracao_v69_dados($nova = false)
             throw new RuntimeException(t("O reparo da v67 não tirou a coluna usuario.{1}: aplique de novo.", [1 => $col]));
         }
     }
+}
+
+// O CREATE TABLE de uma tabela, como está no schema.sql (a estrutura de agora): as migrações que criam uma tabela nova a tiram
+// daqui, para a base migrada sair igual à instalada
+function schema_tabela($nome)
+{
+    $s = (string)file_get_contents(__DIR__ . "/schema.sql");
+    if (preg_match("/^CREATE TABLE " . preg_quote($nome, "/") . " \\(.*?^\\) ENGINE=InnoDB;/ms", $s, $m) !== 1) {
+        throw new RuntimeException(t("A tabela {1} não está no schema.sql.", [1 => $nome]));
+    }
+    return $m[0];
+}
+
+// O passo em PHP da v72 (Avisos › Para onde vão), cada etapa só se ainda falta (parada no meio, roda de novo): os servidores de
+// e-mail (o próprio de antes vira o primeiro de cada pessoa, o padrão, e a tabela usuario_smtp sai), a escolha do servidor no
+// destino de e-mail, os tipos de arquivo do webhook, a foto por destino, para quem vai o webhook e o Telegram da pessoa. Numa
+// instalação nova o schema.sql já é o de agora: fica só a marca
+function migracao_v72_dados($nova = false)
+{
+    if (!$nova) {
+        sem_escopo(function () {
+            $estrutura = function () { $GLOBALS["BANCO_ESTRUTURA"] = ($GLOBALS["BANCO_ESTRUTURA"] ?? 0) + 1; };
+            $estrutura();
+            if (!banco_tem_tabela("email_servidor")) {
+                banco_script(schema_tabela("email_servidor"));
+                $estrutura();
+            }
+            if (!banco_tem_coluna("destino_email", "servidor_id")) {
+                banco_script("ALTER TABLE destino_email ADD COLUMN servidor_id INT NULL;\nALTER TABLE destino_email ALTER FOREIGN KEY (servidor_id) REFERENCES email_servidor(id) ON DELETE SET NULL;");
+                $estrutura();
+            }
+            if (!banco_tem_coluna("destino", "foto")) {
+                banco_script("ALTER TABLE destino ADD COLUMN foto TINYINT NULL;\nALTER TABLE destino ADD CONSTRAINT ck_destino_foto CHECK (foto IS NULL OR foto IN (0, 1));");
+                $estrutura();
+            }
+            foreach (["destino_webhook_tipo", "destino_pessoa"] as $tabela) {
+                if (!banco_tem_tabela($tabela)) {
+                    banco_script(schema_tabela($tabela));
+                    $estrutura();
+                }
+            }
+            if (!banco_tem_coluna("usuario", "telegram")) {
+                banco_script("ALTER TABLE usuario ADD COLUMN telegram VARCHAR(64) NULL;");
+                $estrutura();
+            }
+            // o servidor próprio de antes (um por pessoa) vira o primeiro dela, o padrão; depois a tabela antiga sai
+            if (banco_tem_tabela("usuario_smtp")) {
+                foreach (linhas("SELECT * FROM usuario_smtp ORDER BY usuario_id") as $x) {
+                    if ((int)valor("SELECT COUNT(*) FROM email_servidor WHERE usuario_id = ?", [(int)$x["usuario_id"]]) === 0) {
+                        sql("INSERT INTO email_servidor (usuario_id, nome, padrao, host, porta, seguranca, usuario, senha_cifrada, remetente, criado) VALUES (?, ?, 1, ?, ?, ?, ?, ?, ?, ?)",
+                            [(int)$x["usuario_id"], t("Meu servidor"), $x["host"], (int)$x["porta"], $x["seguranca"], $x["usuario"], $x["senha_cifrada"], $x["remetente"], $x["criado"]]);
+                    }
+                }
+                banco_script("DROP TABLE usuario_smtp;");
+                $estrutura();
+            }
+        });
+    }
+    sis_set("migracao_v72", "1");
 }
 
 // O passo em PHP da v68: em cada árvore, a coluna do sistema Próxima vistoria (modelo.json), logo depois da Encostado (no fim,
@@ -5983,7 +6043,7 @@ function listas_fixas()
         "aviso_escala" => ["nao" => t("não"), "uso" => t("no relógio do dia"), "sempre" => t("sempre")],
         "aviso_agenda" => ["janela" => t("só dentro da antecedência da agenda"), "sempre" => t("qualquer data")],
         // o webhook de um destino de alertas (destinos salvar: metodo, formato e campo_quando[])
-        "destino_metodo" => ["GET" => "GET", "POST" => "POST", "PUT" => "PUT"],
+        "destino_metodo" => ["GET" => fixo("GET"), "POST" => fixo("POST"), "PUT" => fixo("PUT")],
         "destino_formato" => ["query" => t("na URL (query)"), "form" => t("como formulário"), "json" => t("como JSON"), "multipart" => t("como formulário com arquivo (multipart)")],
         "destino_campo_quando" => ["sempre" => t("sempre"), "com_arquivo" => t("só com o arquivo"), "sem_arquivo" => t("só sem o arquivo")],
         // a segurança da conexão do e-mail (conta smtp_salvar: seguranca)
@@ -10562,7 +10622,7 @@ textos_globais(["TIPOS_CAMPO", "FORMATOS_LANCAMENTO", "MIGRACOES", "FUNCOES", "A
 // Configuração ("ev<id>"). Cada um: [nome, quando sai]
 function tipos_de_aviso()
 {
-    $lista = ["dia" => [t("Relógio do dia"), t("manhã")], "vespera" => [t("Véspera: preparar o relógio de amanhã"), "noite"]];
+    $lista = ["dia" => [t("Relógio do dia"), t("manhã")], "vespera" => [t("Véspera: preparar o relógio de amanhã"), t("noite")]];
     // os avisos na ordem em que foram cadastrados
     foreach (linhas("SELECT identificador, MIN(id) AS primeiro FROM aviso GROUP BY identificador ORDER BY primeiro") as $a) {
         $lista[$a["identificador"]] = [avisos_todos()[$a["identificador"]][0]["nome"], t("manhã")];
@@ -12196,7 +12256,7 @@ const SQL_TIPOS = ["select", "insert", "update", "delete", "alter"];
 const SQL_TABELA_REGISTRO = "sql_execucao";
 const SQL_TABELAS_SEM_INSERT = ["sistema", "sql_execucao"];
 // as tabelas que não ganham campo pelo SQL: as das contas, dos acessos, do token e do próprio sistema
-const SQL_TABELAS_SEM_CAMPO = ["sistema", "sql_execucao", "usuario", "api_token", "usuario_token", "usuario_aparelho", "usuario_opcao", "usuario_smtp", "push_inscricao", "convite", "pedido",
+const SQL_TABELAS_SEM_CAMPO = ["sistema", "sql_execucao", "usuario", "api_token", "usuario_token", "usuario_aparelho", "usuario_opcao", "email_servidor", "push_inscricao", "convite", "pedido",
     "acesso_dono", "colecao_usuario", "colecao", "no"];
 
 // Há comentário no comando (/* */, -- ou #, fora dos textos e dos nomes entre aspas)? O MySQL executa o que está em /*! */ e

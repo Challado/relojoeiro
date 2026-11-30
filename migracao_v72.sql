@@ -1,0 +1,12 @@
+-- Relógios 2, migração v72: Avisos › Para onde vão. O que é cadastro vira cadastro:
+-- 1. os servidores de e-mail de cada pessoa (email_servidor): vários, um padrão (o que manda os convites e o Esqueci a
+--    senha); cada destino de e-mail escolhe por qual sai (destino_email.servidor_id; vazio: o padrão do dono da coleção). O
+--    servidor próprio de antes (usuario_smtp, um por pessoa) vira o primeiro dela, o padrão, e a tabela antiga sai;
+-- 2. os tipos de arquivo de cada webhook (destino_webhook_tipo): para cada família (imagem, documento, video, audio), se vai e
+--    o valor da âncora {arquivo_tipo} (foto, documento, video, audio...);
+-- 3. a foto do relógio por destino (destino.foto: vazio segue a opção do tipo, nos três níveis; 1 sim; 0 não);
+-- 4. para quem vai um webhook (destino_pessoa) e o Telegram de cada pessoa (usuario.telegram): um pedido por pessoa, com o
+--    Telegram dela na âncora {telegram}.
+-- Tudo no passo em PHP (migracao_v72_dados), cada etapa só se ainda falta: parada no meio, ela roda de novo. A estrutura é a
+-- mesma do schema.sql (as tabelas novas saem dele).
+SET NAMES utf8mb4;

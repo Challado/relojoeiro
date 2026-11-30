@@ -293,6 +293,10 @@
  *                            "calendario_id", "conectada", "configurado", "retorno"}), "ics" ({"link"}), "previa": [eventos], "previstos"}],
  *                            "tipos", "avisos", "ancoras", "linguas", "padrao", "outlook": {"configurado", "retorno"}, "pasta"}
  *                            Ex.: curl -u lucas:senha "http://servidor/relojoeiro/api.php?recurso=agendas"
+ *   recurso=para_onde        Avisos › O que vai para onde: {"linhas": [{"tipo", "nome", "quando", "casas": [verdadeiro ou falso, uma por
+ *                            coluna]}], "colunas": [{"alvo" (destino ou agenda), "id", "nome", "tipo", "tipo_nome", "ativo", "foto"}]};
+ *                            a casa muda pela acao=marcar do recurso=destinos ou do recurso=agendas (id, tipo, envia)
+ *                            Ex.: curl -u lucas:senha "http://servidor/relojoeiro/api.php?recurso=para_onde"
  *   recurso=ics chave=...    o calendário de uma agenda ICS (text/calendar), sem login, pela chave secreta do link
  *                            Ex.: curl "http://servidor/relojoeiro/api.php?recurso=ics&chave=Xy3..."
  *   recurso=outlook_retorno  a volta da Microsoft depois de Conectar ao Outlook (code, state; ou error e error_description, quando ela
@@ -813,7 +817,8 @@
  *                             (id), aparelho_lembrar (nome: o aplicativo no celular entra sem a senha por este aparelho, pelo cookie que
  *                             grava), aparelho_esquecer (id; vazio: este), push_inscrever (endpoint, p256dh, auth, aparelho), push_cancelar (id), push_testar,
  *                             smtp_salvar (o servidor de e-mail próprio: proprio=0 volta ao do sistema; host, porta, seguranca, usuario, senha,
- *                             remetente), smtp_testar (para), excluir (confirmar=1: a conta com tudo); só o master: email_testar (para), vapid_gerar
+ *                             remetente), smtp_testar (para), servidor_salvar (id, nome, padrao e os campos do smtp_salvar),
+ *                             servidor_excluir (id), servidor_testar (id, para), excluir (confirmar=1: a conta com tudo); só o master: email_testar (para), vapid_gerar
  *                            Ex. token_criar: curl -u lucas:senha -d recurso=conta -d acao=token_criar -d "nome=Atalho" http://servidor/relojoeiro/api.php
  *   recurso=colecoes          criar (nome, opcao: modelo, vazia ou arvore com arvore_id), renomear (id, nome), excluir (id, confirmar=1),
  *                             arvore_copiar (arvore_id, nome), arvore_renomear (arvore_id, nome), arvore_excluir (arvore_id, confirmar=1)
@@ -2330,12 +2335,23 @@
  *                                    nenhum arquivo
  *     destinos[].webhook.arquivo_max_kb
  *                                    o maior arquivo que a ponte aceita, em KB (maior que isso, a mensagem vai sem ele); 0: sem limite
- *     destinos[].webhook.corpo_json  o corpo JSON próprio, com {titulo}, {mensagem} e {imagem} (null: os campos viram o objeto)
+ *     destinos[].webhook.corpo_json  o corpo JSON próprio, com {titulo}, {mensagem}, {imagem}, {telegram} e {arquivo_tipo} (null: os campos
+ *                                    viram o objeto)
+ *     destinos[].webhook.tipos[]     os tipos de arquivo: para cada família, se o arquivo vai e o valor do {arquivo_tipo}
+ *     destinos[].webhook.tipos[].familia
+ *                                    imagem, documento, video ou audio
+ *     destinos[].webhook.tipos[].envia
+ *                                    verdadeiro ou falso: o arquivo dessa família vai (hoje, só a foto do relógio, uma imagem)
+ *     destinos[].webhook.tipos[].valor
+ *                                    o que o {arquivo_tipo} vira com um arquivo dessa família (como foto, documento, video, audio)
+ *     destinos[].webhook.pessoas[]   para quem (os ids de quem vê a coleção): sai um pedido para cada uma, com o {telegram} dela; vazio: o
+ *                                    dono da coleção
  *     destinos[].webhook.campos[]    os campos do pedido
  *     destinos[].webhook.campos[].nome
  *                                    o nome do campo
  *     destinos[].webhook.campos[].valor
- *                                    o valor, com {titulo}, {mensagem} e {imagem} (o link da foto do relógio, com a imagem_webhook ligada)
+ *                                    o valor, com {titulo}, {mensagem}, {imagem} (o link da foto do relógio, com a foto ligada), {telegram}
+ *                                    (o da pessoa) e {arquivo_tipo} (o tipo do arquivo que vai junto)
  *     destinos[].webhook.campos[].quando
  *                                    quando o campo vai: sempre, com_arquivo (só quando a foto vai como arquivo: o tipo do anexo, a
  *                                    legenda) ou sem_arquivo (só quando ela não vai)
@@ -2347,6 +2363,8 @@
  *                                    verdadeiro ou falso: tem valor guardado
  *     destinos[].email               o que é do e-mail (null nos outros tipos)
  *     destinos[].email.para          para quem (um ou mais endereços, separados por vírgula)
+ *     destinos[].email.servidor_id   o servidor de e-mail do dono por que sai; null: o padrão dele (senão o do sistema)
+ *     destinos[].email.servidor      o nome desse servidor; null: o padrão
  *     destinos[].webpush             o que é do Web Push (null nos outros tipos)
  *     destinos[].webpush.usuario_id  o usuário que recebe (nos aparelhos dele)
  *     destinos[].webpush.usuario     o login dele
@@ -2355,9 +2373,12 @@
  *     destinos[].telegram.chat_id    o chat: o número da conversa ou do grupo, ou o @canal
  *     destinos[].telegram.token_preenchido
  *                                    verdadeiro ou falso: tem o token do bot guardado (cifrado; ele nunca sai)
- *     destinos[].foto                a foto do relógio nas mensagens dele: a opção do tipo dele, em três níveis (nos Ajustes dos avisos)
+ *     destinos[].foto                a foto do relógio nas mensagens dele: a escolha dele ou a opção do tipo dele, em três níveis (nos
+ *                                    Ajustes dos avisos)
  *     destinos[].foto.opcao          a opção: imagem_telegram, imagem_email, imagem_push ou imagem_webhook
- *     destinos[].foto.ligada         verdadeiro ou falso: a foto do relógio da mensagem vai junto (o que vale na coleção)
+ *     destinos[].foto.servico        verdadeiro ou falso: a opção do tipo, como vale na coleção
+ *     destinos[].foto.escolha        a escolha do destino: null (segue a opção do tipo), 1 (sempre vai) ou 0 (nunca vai)
+ *     destinos[].foto.ligada         verdadeiro ou falso: a foto do relógio da mensagem vai junto (a escolha dele, senão a opção do tipo)
  *     agendas[]                      as agendas da coleção (Google Agenda, CalDAV, Outlook, link ICS)
  *     agendas[].id                   o id da agenda
  *     agendas[].nome                 o nome
@@ -8067,12 +8088,23 @@
  *                                    nenhum arquivo
  *     destinos[].webhook.arquivo_max_kb
  *                                    o maior arquivo que a ponte aceita, em KB (maior que isso, a mensagem vai sem ele); 0: sem limite
- *     destinos[].webhook.corpo_json  o corpo JSON próprio, com {titulo}, {mensagem} e {imagem} (null: os campos viram o objeto)
+ *     destinos[].webhook.corpo_json  o corpo JSON próprio, com {titulo}, {mensagem}, {imagem}, {telegram} e {arquivo_tipo} (null: os campos
+ *                                    viram o objeto)
+ *     destinos[].webhook.tipos[]     os tipos de arquivo: para cada família, se o arquivo vai e o valor do {arquivo_tipo}
+ *     destinos[].webhook.tipos[].familia
+ *                                    imagem, documento, video ou audio
+ *     destinos[].webhook.tipos[].envia
+ *                                    verdadeiro ou falso: o arquivo dessa família vai (hoje, só a foto do relógio, uma imagem)
+ *     destinos[].webhook.tipos[].valor
+ *                                    o que o {arquivo_tipo} vira com um arquivo dessa família (como foto, documento, video, audio)
+ *     destinos[].webhook.pessoas[]   para quem (os ids de quem vê a coleção): sai um pedido para cada uma, com o {telegram} dela; vazio: o
+ *                                    dono da coleção
  *     destinos[].webhook.campos[]    os campos do pedido
  *     destinos[].webhook.campos[].nome
  *                                    o nome do campo
  *     destinos[].webhook.campos[].valor
- *                                    o valor, com {titulo}, {mensagem} e {imagem} (o link da foto do relógio, com a imagem_webhook ligada)
+ *                                    o valor, com {titulo}, {mensagem}, {imagem} (o link da foto do relógio, com a foto ligada), {telegram}
+ *                                    (o da pessoa) e {arquivo_tipo} (o tipo do arquivo que vai junto)
  *     destinos[].webhook.campos[].quando
  *                                    quando o campo vai: sempre, com_arquivo (só quando a foto vai como arquivo: o tipo do anexo, a
  *                                    legenda) ou sem_arquivo (só quando ela não vai)
@@ -8084,6 +8116,8 @@
  *                                    verdadeiro ou falso: tem valor guardado
  *     destinos[].email               o que é do e-mail (null nos outros tipos)
  *     destinos[].email.para          para quem (um ou mais endereços, separados por vírgula)
+ *     destinos[].email.servidor_id   o servidor de e-mail do dono por que sai; null: o padrão dele (senão o do sistema)
+ *     destinos[].email.servidor      o nome desse servidor; null: o padrão
  *     destinos[].webpush             o que é do Web Push (null nos outros tipos)
  *     destinos[].webpush.usuario_id  o usuário que recebe (nos aparelhos dele)
  *     destinos[].webpush.usuario     o login dele
@@ -8092,9 +8126,12 @@
  *     destinos[].telegram.chat_id    o chat: o número da conversa ou do grupo, ou o @canal
  *     destinos[].telegram.token_preenchido
  *                                    verdadeiro ou falso: tem o token do bot guardado (cifrado; ele nunca sai)
- *     destinos[].foto                a foto do relógio nas mensagens dele: a opção do tipo dele, em três níveis (nos Ajustes dos avisos)
+ *     destinos[].foto                a foto do relógio nas mensagens dele: a escolha dele ou a opção do tipo dele, em três níveis (nos
+ *                                    Ajustes dos avisos)
  *     destinos[].foto.opcao          a opção: imagem_telegram, imagem_email, imagem_push ou imagem_webhook
- *     destinos[].foto.ligada         verdadeiro ou falso: a foto do relógio da mensagem vai junto (o que vale na coleção)
+ *     destinos[].foto.servico        verdadeiro ou falso: a opção do tipo, como vale na coleção
+ *     destinos[].foto.escolha        a escolha do destino: null (segue a opção do tipo), 1 (sempre vai) ou 0 (nunca vai)
+ *     destinos[].foto.ligada         verdadeiro ou falso: a foto do relógio da mensagem vai junto (a escolha dele, senão a opção do tipo)
  *     destinos[].previa              o que sairia por ele hoje
  *     destinos[].previa.manha        a mensagem da manhã como sairia agora (texto; vazio: nada)
  *     destinos[].previa.noite        a mensagem da noite como sairia agora (texto; vazio: nada)
@@ -8108,6 +8145,55 @@
  *                                    o relógio da foto
  *     destinos[].previa.noite_foto.relogio
  *                                    o nome dele
+ *     destinos[].previa.manha_pedidos[]
+ *                                    no webhook: os pedidos que a mensagem da manhã faria agora (um por pessoa de Para quem), com os campos
+ *                                    já trocados (a Prévia do pedido); vazio: nenhum
+ *     destinos[].previa.manha_pedidos[].pessoa
+ *                                    o login da pessoa do pedido
+ *     destinos[].previa.manha_pedidos[].metodo
+ *                                    GET, POST ou PUT; null: o pedido não sai (veja erro)
+ *     destinos[].previa.manha_pedidos[].url
+ *                                    o endereço, com as âncoras trocadas
+ *     destinos[].previa.manha_pedidos[].campos[]
+ *                                    os campos que vão, na ordem
+ *     destinos[].previa.manha_pedidos[].campos[].nome
+ *                                    o nome do campo
+ *     destinos[].previa.manha_pedidos[].campos[].valor
+ *                                    o valor, com as âncoras trocadas
+ *     destinos[].previa.manha_pedidos[].arquivo
+ *                                    o arquivo que vai junto; null: nenhum
+ *     destinos[].previa.manha_pedidos[].arquivo.campo
+ *                                    o campo do arquivo
+ *     destinos[].previa.manha_pedidos[].arquivo.nome
+ *                                    o nome do arquivo
+ *     destinos[].previa.manha_pedidos[].arquivo.tipo
+ *                                    o tipo (MIME)
+ *     destinos[].previa.manha_pedidos[].arquivo.tamanho
+ *                                    o tamanho, em bytes
+ *     destinos[].previa.manha_pedidos[].cabecalhos[]
+ *                                    os nomes dos cabeçalhos que vão (o valor nunca sai)
+ *     destinos[].previa.manha_pedidos[].erro
+ *                                    por que o pedido dessa pessoa não sai (como sem o Telegram em Minha conta); null: sai
+ *     destinos[].previa.noite_pedidos[]
+ *                                    no webhook: os pedidos da mensagem da noite, como os da manhã
+ *     destinos[].previa.noite_pedidos[].pessoa
+ *                                    o login da pessoa do pedido
+ *     destinos[].previa.noite_pedidos[].metodo
+ *                                    GET, POST ou PUT; null: o pedido não sai (veja erro)
+ *     destinos[].previa.noite_pedidos[].url
+ *                                    o endereço, com as âncoras trocadas
+ *     destinos[].previa.noite_pedidos[].campos[]
+ *                                    os campos que vão, na ordem
+ *     destinos[].previa.noite_pedidos[].campos[].nome
+ *                                    o nome do campo
+ *     destinos[].previa.noite_pedidos[].campos[].valor
+ *                                    o valor, com as âncoras trocadas
+ *     destinos[].previa.noite_pedidos[].arquivo
+ *                                    o arquivo que vai junto; null: nenhum
+ *     destinos[].previa.noite_pedidos[].cabecalhos[]
+ *                                    os nomes dos cabeçalhos que vão (o valor nunca sai)
+ *     destinos[].previa.noite_pedidos[].erro
+ *                                    por que o pedido dessa pessoa não sai (como sem o Telegram em Minha conta); null: sai
  *     tipos[]                        os tipos possíveis
  *     tipos[].tipo                   o tipo
  *     tipos[].nome                   o nome do tipo
@@ -8127,9 +8213,42 @@
  *     email.remetente                de quem os e-mails vêm (o remetente do servidor que vale); null: não configurado
  *     push.configurado               verdadeiro ou falso: o servidor tem as chaves do Web Push (VAPID_PUBLICA e VAPID_PRIVADA)
  *     push.chave_publica             a chave pública VAPID (base64url); null: não configurado
- *     usuarios[]                     quem vê a coleção (o Web Push vai para os aparelhos de um deles)
+ *     usuarios[]                     quem vê a coleção (o Web Push vai para os aparelhos de um deles; o webhook, para os escolhidos em Para
+ *                                    quem)
  *     usuarios[].id                  o id
  *     usuarios[].login               o login
+ *     usuarios[].papel               dono ou membro
+ *     usuarios[].telegram            verdadeiro ou falso: tem o Telegram em Minha conta (o {telegram} dos webhooks)
+ *     servidores_email[]             os servidores de e-mail do dono da coleção (o Servidor de cada destino de e-mail), o padrão primeiro
+ *     servidores_email[].id          o id (o servidor_id)
+ *     servidores_email[].nome        o nome
+ *     servidores_email[].padrao      verdadeiro: o padrão (o dos destinos sem servidor escolhido)
+ *     servidores_email[].remetente   o e-mail de quem as mensagens vêm
+ *     tipos_arquivo[]                os tipos de arquivo do webhook (a tabela Tipos de arquivo)
+ *     tipos_arquivo[].familia        imagem, documento, video ou audio
+ *     tipos_arquivo[].nome           o nome da família
+ *     tipos_arquivo[].padrao         o valor de fábrica do {arquivo_tipo}
+ *     ancoras_webhook[]              as âncoras dos campos, do corpo JSON e da URL de um webhook
+ *     ancoras_webhook[].ancora       a âncora ({titulo}, {telegram}...)
+ *     ancoras_webhook[].descricao    o que ela vira
+ *   recurso=para_onde
+ *     linhas[]                       os tipos de mensagem: o relógio do dia, a véspera, cada aviso do cadastro, cada evento personalizado
+ *     linhas[].tipo                  o tipo: dia, vespera, o identificador do aviso ou ev<id>
+ *     linhas[].nome                  o nome
+ *     linhas[].quando                quando sai
+ *     linhas[].casas[]               verdadeiro ou falso para cada coluna, na ordem de colunas: esse tipo vai por ele
+ *     colunas[]                      os destinos e as agendas da coleção, os destinos primeiro
+ *     colunas[].alvo                 destino ou agenda (o recurso da acao=marcar)
+ *     colunas[].id                   o id
+ *     colunas[].nome                 o nome
+ *     colunas[].tipo                 o tipo (webhook, email, webpush, telegram; google, caldav, outlook, ics)
+ *     colunas[].tipo_nome            o nome do tipo
+ *     colunas[].ativo                verdadeiro ou falso: ligado (desligado, nada sai por ele)
+ *     colunas[].foto                 a foto do relógio nas mensagens do destino, como em recurso=destinos; null nas agendas
+ *     colunas[].foto.opcao           a opção do tipo
+ *     colunas[].foto.servico         verdadeiro ou falso: a opção do tipo, como vale na coleção
+ *     colunas[].foto.escolha         null (segue a opção), 1 ou 0
+ *     colunas[].foto.ligada          verdadeiro ou falso: a foto vai
  *   recurso=agendas
  *     agendas[]                      as agendas da coleção (Google Agenda, CalDAV, Outlook, link ICS)
  *     agendas[].id                   o id da agenda
@@ -8251,6 +8370,8 @@
  *     opcoes.opcoes[].ligado         só no sim/não: true quando o que vale é 1, false quando é 0 (o "0" é desligado, nunca verdadeiro);
  *                                    null nos outros tipos
  *     opcoes.opcoes[].origem         de onde vem o que vale: colecao, usuario, sistema ou padrao
+ *     usuario.telegram               o Telegram da pessoa (o @ do usuário ou o número da conversa), o {telegram} dos webhooks que vão para
+ *                                    ela; null: nenhum
  *     usuario.nivel                  o modo da interface: basico (o dia a dia: as telas deixam de fora as páginas e as partes do avançado)
  *                                    ou avancado (tudo); o motor é o mesmo
  *     niveis[]                       os modos da interface, para a escolha em Minha conta
@@ -8330,6 +8451,18 @@
  *     smtp.senha_definida            verdadeiro ou falso: há uma senha gravada
  *     smtp.remetente                 o e-mail de quem as mensagens vêm
  *     smtp.sistema_configurado       verdadeiro ou falso: o sistema tem servidor de e-mail (o config.php), o que vale sem o seu
+ *     servidores_email[]             os seus servidores de e-mail (Avisos › Servidores de e-mail), o padrão primeiro; a senha nunca sai
+ *     servidores_email[].id          o id (o servidor_id dos destinos de e-mail)
+ *     servidores_email[].nome        o nome, como Meu Gmail
+ *     servidores_email[].padrao      verdadeiro: os seus e-mails saem por ele (os convites, o Esqueci a senha e os destinos de e-mail que
+ *                                    não escolhem outro)
+ *     servidores_email[].host        o servidor SMTP
+ *     servidores_email[].porta       a porta
+ *     servidores_email[].seguranca   tls (STARTTLS), ssl ou nada
+ *     servidores_email[].usuario     o usuário do login; null: sem login
+ *     servidores_email[].senha_definida
+ *                                    verdadeiro ou falso: há uma senha gravada
+ *     servidores_email[].remetente   o e-mail de quem as mensagens vêm
  *     senha_politica                 a força da senha (a Configuração, do sistema): o que toda senha nova precisa ter
  *     senha_politica.regras          o mínimo de cada regra (0: não exige)
  *     senha_politica.regras.tamanho  quantos caracteres, no mínimo
@@ -8532,6 +8665,7 @@
  *     usuarios[].papel               master (cuida do sistema inteiro) ou comum
  *     usuarios[].idioma              o idioma dele; null: o da coleção
  *     usuarios[].nivel               o modo da interface dele: basico ou avancado
+ *     usuarios[].telegram            o Telegram dele (Minha conta): o {telegram} dos webhooks que vão para ele; null: nenhum
  *     usuarios[].fuso                o fuso horário dele ("America/Sao_Paulo"; "navegador": o do aparelho); null: o da coleção, senão o do
  *                                    sistema
  *     fusos[]                        (só o master) os fusos horários que o PHP conhece (a lista Fuso horário do quadro Alterar)
@@ -9433,6 +9567,8 @@ if ($recurso === "textos") {
     require __DIR__ . "/api/destinos.php";
 } elseif ($recurso === "agendas") {
     require __DIR__ . "/api/agendas.php";
+} elseif ($recurso === "para_onde") {
+    require __DIR__ . "/api/para_onde.php";
 } elseif ($recurso === "outlook_retorno") {
     // a volta da página da Microsoft (code e state): a conexão vai para a agenda (da coleção dela, se você a vê) e a página
     // Agendas abre com o recado
@@ -9495,7 +9631,7 @@ if ($recurso === "textos") {
 } else {
     $codigo = 404;
     $saida = ["erro" => t("recurso desconhecido"), "recursos" => ["(nenhum)", "autonomia", "hoje", "ficha", "config", "cron", "arvore", "cadastros", "calcular", "avisos", "criterios",
-        "historico", "previsao", "plano", "proximos", "rodizio_manual", "desejos", "estatisticas", "totais", "precisao", "calibres", "marcas", "saidas", "sugestao", "simulador", "vistorias", "opcoes", "sistema", "colunas", "unidades", "servicos", "manutencao", "oficinas", "listas", "reserva", "timegrapher", "relatorios", "sql", "hora_certa", "acessorios", "winders", "programas", "passaporte", "galeria", "textos", "eventos", "destinos", "agendas", "ics", "imagem", "foto", "documentos", "documento", "usuarios", "conta", "colecoes", "aprovacoes", "cadastro", "migracoes", "instalacao", "importacao", "entrar", "backup", "ajuda", "manual", "reconstrucao", "codigo"]];
+        "historico", "previsao", "plano", "proximos", "rodizio_manual", "desejos", "estatisticas", "totais", "precisao", "calibres", "marcas", "saidas", "sugestao", "simulador", "vistorias", "opcoes", "sistema", "colunas", "unidades", "servicos", "manutencao", "oficinas", "listas", "reserva", "timegrapher", "relatorios", "sql", "hora_certa", "acessorios", "winders", "programas", "passaporte", "galeria", "textos", "eventos", "destinos", "agendas", "para_onde", "ics", "imagem", "foto", "documentos", "documento", "usuarios", "conta", "colecoes", "aprovacoes", "cadastro", "migracoes", "instalacao", "importacao", "entrar", "backup", "ajuda", "manual", "reconstrucao", "codigo"]];
 }
 // Os filtros de qualquer consulta (GET): incluir e excluir (as partes da resposta), e por lista (o caminho entre os colchetes):
 // f[lista][campo] (igual; ou [de], [ate], [contem], [diferente], [vazio]), busca[lista], ordem[lista], limite[lista],

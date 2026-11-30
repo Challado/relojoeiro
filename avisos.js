@@ -181,9 +181,10 @@ function recarregarAvisos() {
         return el("li", {}, h(x.nome) + " " + el("span", {"class": "nota"}, t("({1})", {1: h(x.tipo_nome) + (x[campo] ? "" : t(", desligado"))})));
       }).join("")) : el("p", {"class": "nota"}, vazio);
     };
-    var alertas = cartao(t("Para onde vão: destinos e agendas"), el("div", {"class": "campos"},
+    var alertas = cartao(t("Para onde vão: destinos e calendários"), el("div", {"class": "campos"},
       el("h3", {}, el("a", {"href": "destinos.php"}, t("Destinos das mensagens"))) + listaAlvos(dg.destinos, "ativo", t("Nenhum ainda: as mensagens da manhã, da noite e os avisos não saem para lugar nenhum."))
-      + el("h3", {}, el("a", {"href": "agendas.php"}, t("Agendas"))) + listaAlvos(dg.agendas, "ativa", t("Nenhuma ainda."))),
+      + el("h3", {}, el("a", {"href": "agendas.php"}, t("Calendários"))) + listaAlvos(dg.agendas, "ativa", t("Nenhuma ainda."))
+      + el("p", {}, el("a", {"href": "servidores_email.php"}, t("Servidores de e-mail")) + " · " + el("a", {"href": "para_onde.php"}, t("O que vai para onde")))),
       ajudaNota("destinos", t("Destinos e agendas"), t("Um destino é um webhook (Telegram, n8n...), um e-mail ou o Web Push do navegador; uma agenda é o Google, um CalDAV (Nextcloud, iCloud, Fastmail), o Outlook ou um link ICS para assinar em qualquer app. Cada um escolhe o que recebe e tem a sua mensagem.")));
     res += el("div", {"id": "para-onde"}, alertas);
     document.getElementById("avisos").innerHTML = res;

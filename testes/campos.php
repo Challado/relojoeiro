@@ -133,6 +133,7 @@ $consultas = [
     "eventos" => ["recurso=eventos"],
     "destinos" => ["recurso=destinos"],
     "agendas" => ["recurso=agendas"],
+    "para_onde" => ["recurso=para_onde"],
     "usuarios" => ["recurso=usuarios"],
     "conta" => ["recurso=conta", "recurso=conta&parte=menu"],
     "colecoes" => ["recurso=colecoes"],

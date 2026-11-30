@@ -37,6 +37,7 @@ CREATE TABLE usuario (
     papel          ENUM('master','comum') NOT NULL DEFAULT 'comum',
     idioma         VARCHAR(10) NULL,                    -- vazio: o da coleção
     fuso           VARCHAR(60) NULL,                    -- o fuso horário da pessoa ("America/Sao_Paulo"); vazio: o da coleção, senão o do sistema
+    telegram       VARCHAR(64) NULL,                    -- o Telegram da pessoa (@usuario ou o número): a âncora {telegram} dos webhooks
     nivel          VARCHAR(10) NOT NULL DEFAULT 'avancado', -- o modo da interface: basico (o dia a dia) ou avancado (também as fórmulas, os roteiros...)
     expira_em      DATETIME NULL,
     bloqueado      TINYINT NOT NULL DEFAULT 0,
@@ -179,9 +180,14 @@ CREATE TABLE usuario_opcao (
     CONSTRAINT ck_usuario_opcao_chave CHECK (TRIM(chave) <> '')
 ) ENGINE=InnoDB;
 
--- o servidor de e-mail próprio de um usuário (Minha conta): os e-mails dele saem por ele, não pelo do sistema (v37)
-CREATE TABLE usuario_smtp (
-    usuario_id     INT PRIMARY KEY,
+-- os servidores de e-mail de um usuário (Avisos › Servidores de e-mail): vários, um padrão; os e-mails dele saem pelo padrão
+-- (os convites, o Esqueci a senha), e cada destino de e-mail pode escolher outro; sem nenhum, pelo do sistema (v72; antes,
+-- um só por usuário, desde a v37)
+CREATE TABLE email_servidor (
+    id             INT AUTO_INCREMENT PRIMARY KEY,
+    usuario_id     INT NOT NULL,
+    nome           VARCHAR(80) NOT NULL,
+    padrao         TINYINT NOT NULL DEFAULT 0,
     host           VARCHAR(200) NOT NULL,
     porta          INT NOT NULL,
     seguranca      VARCHAR(5) NOT NULL DEFAULT 'tls',
@@ -189,10 +195,13 @@ CREATE TABLE usuario_smtp (
     senha_cifrada  TEXT NULL,
     remetente      VARCHAR(200) NOT NULL,
     criado         DATETIME NOT NULL,
+    UNIQUE (usuario_id, nome),
     FOREIGN KEY (usuario_id) REFERENCES usuario(id) ON DELETE CASCADE,
-    CONSTRAINT ck_usuario_smtp_seguranca CHECK (seguranca IN ('tls', 'ssl', 'nada')),
-    CONSTRAINT ck_usuario_smtp_porta CHECK (porta BETWEEN 1 AND 65535),
-    CONSTRAINT ck_usuario_smtp_remetente CHECK (remetente LIKE '%_@_%')
+    CONSTRAINT ck_email_servidor_nome CHECK (TRIM(nome) <> ''),
+    CONSTRAINT ck_email_servidor_padrao CHECK (padrao IN (0, 1)),
+    CONSTRAINT ck_email_servidor_seguranca CHECK (seguranca IN ('tls', 'ssl', 'nada')),
+    CONSTRAINT ck_email_servidor_porta CHECK (porta BETWEEN 1 AND 65535),
+    CONSTRAINT ck_email_servidor_remetente CHECK (remetente LIKE '%_@_%')
 ) ENGINE=InnoDB;
 
 -- os aparelhos (navegadores) de um usuário inscritos no Web Push
@@ -1342,11 +1351,23 @@ CREATE TABLE destino (
     modelo      TEXT NOT NULL,
     idioma      VARCHAR(10) NULL,
     fuso        VARCHAR(60) NULL,                    -- o fuso das horas no texto das mensagens; vazio: o da coleção
+    foto        TINYINT NULL,                        -- a foto do relógio junto: vazio segue a opção do tipo (imagem_<serviço>); 1 sim; 0 não
     criado      DATETIME NOT NULL,
     UNIQUE (colecao_id, nome),
     FOREIGN KEY (colecao_id) REFERENCES colecao(id) ON DELETE CASCADE,
     CONSTRAINT ck_destino_nome CHECK (TRIM(nome) <> ''),
-    CONSTRAINT ck_destino_ativo CHECK (ativo IN (0, 1))
+    CONSTRAINT ck_destino_ativo CHECK (ativo IN (0, 1)),
+    CONSTRAINT ck_destino_foto CHECK (foto IS NULL OR foto IN (0, 1))
+) ENGINE=InnoDB;
+
+-- para quem vai um webhook (as pessoas que veem a coleção): um pedido para cada uma, com o Telegram dela na âncora {telegram};
+-- sem ninguém, um pedido só, com o do dono da coleção (v72)
+CREATE TABLE destino_pessoa (
+    destino_id  INT NOT NULL,
+    usuario_id  INT NOT NULL,
+    PRIMARY KEY (destino_id, usuario_id),
+    FOREIGN KEY (destino_id) REFERENCES destino(id) ON DELETE CASCADE,
+    FOREIGN KEY (usuario_id) REFERENCES usuario(id) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
 -- o webhook: o método, o endereço e como a mensagem vai (na URL, como formulário, como JSON ou como formulário com arquivo)
@@ -1386,11 +1407,25 @@ CREATE TABLE destino_webhook_cabecalho (
     CONSTRAINT ck_destino_webhook_cabecalho_nome CHECK (TRIM(nome) <> '')
 ) ENGINE=InnoDB;
 
--- o e-mail: para quem (um ou mais endereços, separados por vírgula)
+-- os tipos de arquivo de um webhook (v72): para cada família (imagem, documento, video, audio), se vai como arquivo e o valor
+-- da âncora {arquivo_tipo} (o que a ponte espera: foto, documento, video, audio...). Sem a linha: vai, com o valor de fábrica
+CREATE TABLE destino_webhook_tipo (
+    destino_id  INT NOT NULL,
+    familia     ENUM('imagem','documento','video','audio') NOT NULL,
+    envia       TINYINT NOT NULL DEFAULT 1,
+    valor       VARCHAR(80) NOT NULL,
+    PRIMARY KEY (destino_id, familia),
+    FOREIGN KEY (destino_id) REFERENCES destino_webhook(destino_id) ON DELETE CASCADE,
+    CONSTRAINT ck_destino_webhook_tipo_envia CHECK (envia IN (0, 1))
+) ENGINE=InnoDB;
+
+-- o e-mail: para quem (um ou mais endereços, separados por vírgula) e por qual servidor sai (vazio: o padrão do dono da coleção)
 CREATE TABLE destino_email (
     destino_id  INT PRIMARY KEY,
     para        VARCHAR(500) NOT NULL,
+    servidor_id INT NULL,
     FOREIGN KEY (destino_id) REFERENCES destino(id) ON DELETE CASCADE,
+    FOREIGN KEY (servidor_id) REFERENCES email_servidor(id) ON DELETE SET NULL,
     CONSTRAINT ck_destino_email_para CHECK (para LIKE '%_@_%')
 ) ENGINE=InnoDB;
 

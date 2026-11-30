@@ -1032,7 +1032,7 @@ v51 会在新增读数、修正、删除和时段变更后重建测量，并保�
 
 **三级选项。** 收藏中每个不属于整个系统的选项（时间、限值、电池消耗、轮换、每周与排班、提醒、消息中的手表照片、界面：共 45 个）都遵循**系统 → 用户 → 收藏**的层级：**master** 选择系统默认值（在每个页面的**系统**标签中），每个**所有者**选择自己收藏的默认值（在**我的收藏**标签中），每个**收藏**可以选择自己的。越具体的越优先；上一级只是默认值，从不锁定。空字段会**继承**（标签说明当前值来自哪里：用户、系统或出厂默认值）；列表中的第一个选项是**继承（…）**；时间和数字字段中，**继承**按钮会清空字段。这也适用于成员和 cron，它们跟随收藏的所有者。新收藏一开始就继承全部；已有的收藏保留原有的值，迁移 v58 会把与出厂默认值相同的值清空（v67 把“轮换开启”和昨天的手表纳入同一层级）。更改默认值会在每个继承它的收藏中重做依赖它的内容（手腕和晒太阳的“结束于”、智能排班的结束、轮换恢复的时间）；会让某个收藏的结束早于开始的佩戴时间会被拒绝，什么都不变。通过 API：`config/salvar` 加选项的键（收藏），`dono[<chave>]`（所有者；或 `conta/alterar` 加 `opcoes[<chave>]`）和 `padroes[<chave>]`（系统，仅限 master）；`recurso=opcoes&grupo=<grupo>` 返回一个主题的选项（`rotina`、`limites`、`telas`、`rodizio` 或 `avisos`），包括每一级的选择、哪些继承以及来自哪里，`recurso=config` 返回设置页面的选项。三个级别可以放在同一个 `config/salvar` 中，全部在一个事务里：保存前，系统先算出每个受影响的收藏将生效的值（系统默认值影响全部收藏；所有者默认值影响其收藏），只要有一个会变得无效，整个请求就被拒绝，什么都不变（连轮换恢复的时间也不变）。请求不接受的字段会连同整个请求一起被拒绝，错误信息会说明正确的格式：`opcoes[<chave>]` 只属于 `conta/alterar`；`dono[<chave>]`、`padroes[<chave>]` 和 `parametros[<chave>]` 只属于 `config/salvar`。旧格式仍然有效：`conta/alterar` 中单独的 `rodizio_ativo` 和 `recupera_ontem`（等同于 `opcoes[...]`），以及 master 的 `config/salvar` 中的 `parametros[rodizio_ativo]` 和 `parametros[recupera_ontem]`（等同于 `padroes[...]`）。选项有六种类型：`hora`（HH:MM）、`sim_nao`（`1` 开启，`0` 关闭）、`inteiro`、`decimal`、`enum`（其中一个值）和 `lista`（多个值，用逗号分隔，按生效顺序；`colunas_hoje` 就是一个列表）；读取时，每个选项还带有生效值的文字（`efetivo_texto`：是/否的 `0` 为**关闭**），是/否选项还带有布尔值 `ligado`。`recurso=config` 和 v67 之前一样，返回每一级的完整选项列表（`opcoes`、`dono.opcoes` 和 `sistema.padroes`，权限不变），包括轮换和提醒的选项，以及所有选项的 `grupos`（名称已翻译）：遍历各组并显示每组选项的客户端（如 v66 的客户端）能看到全部选项，每个一次。`grupos_pagina` 说明页面显示哪些组（设置页面为 rotina、limites 和 telas）：轮换和提醒的选项仍在各自的页面。`recurso=config` 中的 `recupera_ontem.origem` 为 `colecao`、`usuario` 或 `sistema`（各级都没有选择时为 `sistema`）。
 
-**一次一级。** 三个页面都通过顶部的标签一次显示一级：**本收藏**（在本收藏中生效的值）、**我的收藏**（仅限当前打开收藏的所有者：他为自己拥有的收藏设定的默认值）和**系统**（仅限 master：系统默认值）。这样每个选项在屏幕上只出现一次，而不是收藏、所有者和系统的值上下排列。切换标签不会丢失已输入的内容，保存按钮会一次保存所有级别。既不是所有者也不是 master 的人只看到收藏这一级，没有标签。在菜单中，**设置 › 我的收藏**直接打开所有者的标签。**我的账户**只保留属于个人的内容（电子邮件、语言、时区、密码、自己的邮件服务器），并提供通往每个页面**我的收藏**标签的入口。
+**一次一级。** 三个页面都通过顶部的标签一次显示一级：**本收藏**（在本收藏中生效的值）、**我的收藏**（仅限当前打开收藏的所有者：他为自己拥有的收藏设定的默认值）和**系统**（仅限 master：系统默认值）。这样每个选项在屏幕上只出现一次，而不是收藏、所有者和系统的值上下排列。切换标签不会丢失已输入的内容，保存按钮会一次保存所有级别。既不是所有者也不是 master 的人只看到收藏这一级，没有标签。在菜单中，**设置 › 我的收藏**直接打开所有者的标签。**我的账户**只保留属于个人的内容（电子邮件、Telegram、语言、时区、密码、邮件服务器摘要），并提供通往每个页面**我的收藏**标签的入口。
 
 有意不放在这里的：本质上属于整个系统的内容（密码强度、系统地址、cron 轮数和运行参数，在**系统**页面上）、语言和时区（跟随正在查看的人：他自己的选择，然后是收藏的，然后是系统的），以及只能放在 `config.php` 中的内容（数据库、密钥、文件夹和电子邮件）。
 
@@ -1107,16 +1107,45 @@ v51 会在新增读数、修正、删除和时段变更后重建测量，并保�
 
 ### 消息与日历
 
-系统会提醒的一切都集中在**提醒**页面（在菜单中），分为三部分：**手表提醒**（系统根据每块手表的数据自动计算的：上弦、充电、换电池……）、**定时提醒**（自定义事件，见下文）以及**发往何处**，即目的地和日历的摘要，它们有各自的页面：
+系统会提醒的一切都集中在**提醒**页面（在菜单中），分为三部分：**手表提醒**（系统根据每块手表的数据自动计算的：上弦、充电、换电池……）、**定时提醒**（自定义事件，见下文）以及**发往何处**，即目的地和日历的摘要。它们的设置在**提醒 › 发往何处**中，四个标签在同一栏里（每个都是一个页面，当前的会被标出）：
 
-- **推送目标**（`destinos.php`）：收藏的消息发往哪里，每个都有自己的语言和时区（文本中的时间）。每个推送目标可以是 **webhook**（一个 HTTP 请求：n8n、Home Assistant 或任何桥接服务）、**电子邮件**（通过收藏所有者在“我的账户”中设置的邮件服务器，否则通过 `config.php` 中的邮件服务器）、**Web Push**（能看到该收藏的某人在手机和浏览器上收到的通知）或 **Telegram**（机器人和聊天：通过机器人发送正文，开启照片后同时发送手表照片）。每个都有名称、**启用**、**语言**、**默认消息**（带占位符 `{acao}`、`{relogio}`、`{motivo}`、`{carga}`、`{ate}`、`{link}`……；**插入占位符**按钮会列出全部）和**接收内容**：每种提醒（当天的手表、前一天、定义中的每个提醒和每个自定义事件），带**自定义**，可打开该提醒在该推送目标上的专用文本。**发送测试**、**现在发送早晨的消息**和**现在发送晚上的消息**可立即测试，**今天会发出什么**显示每个时段的文本（开启照片时还会显示照片来自哪块手表）。
+| 标签 | 内容 |
+|---|---|
+| **推送目标**（`destinos.php`） | 收藏的消息推送目标，想要多少都行：webhook、电子邮件、Web Push 和 Telegram |
+| **日历**（`agendas.php`） | 日历：Google、CalDAV、Outlook 和 ICS 链接，想要多少都行 |
+| **邮件服务器**（`servidores_email.php`） | 你的邮件服务器（Gmail、Outlook、服务商的），想要多少都行，其中一个是**默认** |
+| **什么发往哪里**（`para_onde.php`） | 消息类型（行）× 推送目标和日历（列）的表格：点一下格子即可把该类型发往那里或取消；最后一行选择每个推送目标的照片 |
+
+- **推送目标**（`destinos.php`）：收藏的消息发往哪里，每个都有自己的语言和时区（文本中的时间）。每个推送目标可以是 **webhook**（一个 HTTP 请求：n8n、Home Assistant 或任何桥接服务）、**电子邮件**（通过收藏所有者的一个邮件服务器，即推送目标在**发出服务器**中选择的那个；留空时用其默认服务器；一个都没有时用 `config.php` 中的）、**Web Push**（能看到该收藏的某人在手机和浏览器上收到的通知）或 **Telegram**（机器人和聊天：通过机器人发送正文，开启照片后同时发送手表照片）。每个都有名称、**启用**、**语言**、**手表照片**（跟随服务选项，或只对它设为**发送**和**不发送**）、**默认消息**（带占位符 `{acao}`、`{relogio}`、`{motivo}`、`{carga}`、`{ate}`、`{link}`……；**插入占位符**按钮会列出全部）和**接收内容**：每种提醒（当天的手表、前一天、定义中的每个提醒和每个自定义事件），带**自定义**，可打开该提醒在该推送目标上的专用文本。**发送测试**、**现在发送早晨的消息**和**现在发送晚上的消息**可立即测试，**今天会发出什么**显示每个时段的文本（开启照片时还会显示照片来自哪块手表；webhook 中还有**请求预览**，见下文）。
 - **日历**（`agendas.php`）：**Google 日历**、**CalDAV**（Nextcloud、**iCloud**、Fastmail）、**Outlook**（Microsoft 365、Outlook.com）或 **ICS 链接**（可在任何日历应用中订阅的地址，包括 Google 和 Outlook）。每个都有名称、**启用**、**事件提前多少天**（新建时为 30）、语言、**事件模板**（第一行是标题；其余是描述）和**接收内容**。**立即同步**、**创建测试事件**（10 分钟后）和**删除测试事件**；下方是**现在应该在其中的内容**。系统只创建、更新和删除它自己创建的事件；已经过去的保留，作为历史。
+- **邮件服务器**（`servidores_email.php`）：每个服务器有名称（如 我的 Gmail）、**默认**、SMTP 服务器、端口、安全、用户、密码和发件人，带**测试连接（不发送任何内容）**和**发送测试邮件**。默认服务器负责你的邀请、访问申请、**忘记密码**以及没有选择其他服务器的邮件推送目标；你添加的第一个就是默认，删除默认服务器后，其余服务器中（按名称）第一个成为默认。删除一个服务器后，原来通过它发出的推送目标回到默认服务器。服务器属于**每个人**（一个收藏的邮件推送目标从其所有者的服务器中选择）。之前有自己服务器的人（只有一个，在我的账户中）会看到它成为**我的服务器**，即默认服务器。
+- **什么发往哪里**（`para_onde.php`）：一张表格，当天的手表、前一天、每个提醒和每个事件为行，每个推送目标和日历为列。带 ✓ 的格子会发送；带 — 的不发送；点击会立即保存相反的值（每个的文本、专属模板保持不变）。最后一行**手表照片**在每个推送目标中有列表 **跟随服务**、**发送** 和 **不发送**。
 
-日历的密码、密钥和令牌、Telegram 机器人的令牌以及 webhook 的请求头都**加密保存在数据库中**，绝不会返回到界面。如何在服务器上配置各项服务：参见[服务器上的推送目标与日历](#服务器上的推送目标与日历)。
+#### webhook：去向、{telegram} 和文件类型
 
+| 在 webhook 中 | 作用 |
+|---|---|
+| **去向** | 能看到收藏的人，每人一个勾选框：**每个勾选的人各发一个请求**，带其 `{telegram}`。一个都不勾选：发给收藏所有者。表格会显示谁填写了 Telegram。 |
+| `{telegram}` | **此人的 Telegram**，即**我的账户**中的 **Telegram** 字段：用户的 @（如 `@maria_silva`）或会话编号（如 `123456789`）。没有填写的人不会被发送，发送错误中会写明是谁。 |
+| **文件类型** | 每种类型一行（**图片**、**文档**、**视频**、**音频**）：**发送**（该类型的文件是否发送）和 `{arquivo_tipo}` 的值（你的桥接服务期望的值，如 `foto` 或 `documento`；留空：出厂值 `foto`、`documento`、`video`、`audio`）。目前只发送手表照片（一张图片）；其他类型为以后的文件做好了准备。 |
+| `{arquivo_tipo}` | 随附文件类型的值；没有文件时为空。 |
+| **请求预览** | 在**今天会发出什么**中，折叠显示：对每个人，方法、地址以及已替换的字段（带真实的 `{telegram}` 和 `{mensagem}`）、文件（名称、类型和大小）以及请求头名称（值从不显示）；没有 Telegram 的人会显示原因。由 API 生成。 |
+
+锚点 `{titulo}`、`{mensagem}`、`{imagem}`、`{telegram}` 和 `{arquivo_tipo}` 可用于字段、JSON 正文和地址（在 URL 中已编码）。一个例子，Telegram 提醒桥接服务（一个接收 multipart 的 `alerta.php`）：
+
+| 字段 | 值 | 何时发送 |
+|---|---|---|
+| `destinatario` | `{telegram}` | 总是 |
+| `mensagem` | `{mensagem}` | 仅无文件时 |
+| `conteudo` | `{mensagem}` | 仅有文件时 |
+| `tipo_anexo` | `{arquivo_tipo}` | 仅有文件时 |
+
+**文件字段**为 `anexo`，图片的值为 `foto`，**去向**中有 Maria 和 João 时，会发出两个请求：Maria 的带 `destinatario=@maria_silva`、`conteudo`（正文）、`tipo_anexo=foto` 以及 `anexo` 中的照片；João 的相同，带他的 Telegram。
+
+日历的密码、密钥和令牌、Telegram 机器人的令牌、邮件服务器的密码以及 webhook 的请求头都**加密保存在数据库中**，绝不会返回到界面。如何在服务器上配置各项服务：参见[服务器上的推送目标与日历](#服务器上的推送目标与日历)。
 #### 消息中的手表照片
 
-每条消息都可以附带其**手表的照片**：早上是当天的手表；晚上是明天的手表；提醒触发时是提醒对应的手表（推送目标接收的第一项的手表，如果它有照片）。照片**按服务**开启，在**提醒设置**（**提醒**页面）中，分常用的三个层级（**本收藏**、**我的收藏**和**系统**）：`imagem_telegram`、`imagem_email`、`imagem_push` 和 `imagem_webhook`，出厂时全部关闭。
+每条消息都可以附带其**手表的照片**：早上是当天的手表；晚上是明天的手表；提醒触发时是提醒对应的手表（推送目标接收的第一项的手表，如果它有照片）。照片**按服务**开启，在**提醒设置**（**提醒**页面）中，分常用的三个层级（**本收藏**、**我的收藏**和**系统**）：`imagem_telegram`、`imagem_email`、`imagem_push` 和 `imagem_webhook`，出厂时全部关闭。每个推送目标还可以只为自己选择（**手表照片**：**发送**或**不发送**），优先于服务选项。
 
 | 服务 | 照片如何发送 |
 |---|---|
@@ -1125,7 +1154,7 @@ v51 会在新增读数、修正、删除和时段变更后重建测量，并保�
 | **通知（Web Push）** | 通知中的大图，在能显示图片的设备上（Android 和电脑上的 Chrome 会显示；iPhone 不显示）。 |
 | **Webhook** | 字段或 JSON 正文中 `{imagem}` 锚点里的照片链接（例如手动配置的 Telegram `sendPhoto` 中的 `photo`）；在 **multipart** 格式中，照片本身作为文件放入**文件字段**（不超过**最大大小**；超过时只发送正文）。 |
 
-Web Push 和 webhook 带的是**链接**，不是照片：一个公开且签名的地址（`api.php?recurso=imagem&...`），无需登录即可打开，有效期 **7 天**，只显示那一张照片。它需要系统地址（**系统 › 系统地址**）；没有系统地址，cron 无法生成链接，消息会不带照片发出。在**推送目标**页面，每个推送目标都会说明照片是否随之发送，**今天会发出什么**会显示是哪块手表。
+Web Push 和 webhook 带的是**链接**，不是照片：一个公开且签名的地址（`api.php?recurso=imagem&...`），无需登录即可打开，有效期 **7 天**，只显示那一张照片。它需要系统地址（**系统 › 系统地址**）；没有系统地址，cron 无法生成链接，消息会不带照片发出。在**推送目标**页面，每个推送目标都会说明照片是否随之发送（以及这是它自己的选择还是服务的），**今天会发出什么**会显示是哪块手表。
 
 **定时提醒**（自定义事件，在**提醒**页面中）：你自己的提醒（清洁表带、检查收藏），包含名称、触发时间（一次、每天、每周某几天、每月某天或每 N 天）、时刻，以及可选的手表。表格显示每个事件的**发往**（接收它的推送目标和日历）；新事件会自动发往所有推送目标。
 
@@ -1295,8 +1324,10 @@ curl -H "X-Api-Token: 你的令牌" --data-urlencode recurso=usuarios --data-url
 | **历史**（`historico.php`） | 一块手表的时间线：按轮换使用中、计划之外的使用中（戴在手腕上但不是当天的手表）、在上链盒上、晒太阳、静置，以及每次上链、充电和更换电池。显示在每种状态下的时长和百分比，可按时段和状态筛选。 |
 | **提醒**（`avisos.php`） | 系统会提醒的一切，集中在一处：**提醒设置**框（闲置和检查，带级别标签）、**手表提醒**（定义：日期公式、提前量、文本、消除它的记录、*立即*……）、**定时提醒**（自定义事件，带时间和重复方式）以及**发往何处**（消息的目的地和日历，带其页面的链接）。参见[消息与日历](#消息与日历)。 |
 | **设置**（`configuracao.php`） | 收藏的选项（每日例程、限值与计算、界面、语言），分在**本收藏**、**我的收藏**（所有者）和**系统**（master）标签中，提醒、定时提醒和消息的摘要（带通往**提醒**页面的入口）以及应用数据库迁移的按钮。参见[设置，逐项说明](#设置逐项说明)。 |
-| **推送目标**（`destinos.php`，从提醒页面打开） | 收藏的消息发往哪里：每个 webhook、电子邮件、Web Push 或 Telegram，带消息、语言、接收内容、测试以及今天会发出什么。参见[消息与日历](#消息与日历)。 |
-| **日历**（`agendas.php`，从提醒页面打开） | 收藏的日历（Google、CalDAV、Outlook、ICS 链接），带事件模板、接收内容、同步、测试事件以及现在应该在其中的内容。 |
+| **推送目标**（`destinos.php`，**提醒 › 发往何处**的标签） | 收藏的消息发往哪里：每个 webhook（带**去向**、**文件类型**和**请求预览**）、电子邮件（带发出所用的服务器）、Web Push 或 Telegram，带消息、语言、手表照片、接收内容、测试以及今天会发出什么。参见[消息与日历](#消息与日历)。 |
+| **日历**（`agendas.php`，**提醒 › 发往何处**的标签） | 收藏的日历（Google、CalDAV、Outlook、ICS 链接），带事件模板、接收内容、同步、测试事件以及现在应该在其中的内容。 |
+| **邮件服务器**（`servidores_email.php`，**提醒 › 发往何处**的标签） | 你的邮件服务器，想要多少都行，其中一个为默认，每个都带连接测试和测试邮件。 |
+| **什么发往哪里**（`para_onde.php`，**提醒 › 发往何处**的标签） | 消息类型 × 推送目标和日历的表格，每个格子点一下即可，以及每个推送目标的手表照片。 |
 | **轮换模式**（`modos.php`，菜单**轮换**） | 轮换模式：表格（标出启用中的模式、类型、标准、周数和选自何处），带**编辑**、**启用**和**删除**，以及模式的表单，按其类型显示界面：名称和类型；从哪里选（按段或按星期几）、排程的时段或手写脚本（带**在所有手表上测试**）；提前周数（带周列表）；选择标准和循环；预设类型还显示生成的脚本（只读，带**复制此脚本**到自定义模式）。见[轮换模式](#轮换模式)。 |
 | **模拟器**（`simulador.php`，菜单**轮换**） | 在同一时段内比较多个方案（一个模式，加上您想要的方式、循环、周数、排班天数、保证和抽签中的手表），什么都不保存：每项指标最好的比较、并排的日子以及每块手表。**应用这个**会按模拟结果保存所选方案。见[模拟器](#模拟器)。 |
 | **轮换设置**（`rodizio.php`，菜单**轮换**） | 轮换的选项（轮换开启、昨天的手表、休息日、当天更换、每周与排班、抽选与保证），分在与设置相同的三个标签中。参见[轮换设置](#轮换设置)。 |
@@ -1458,7 +1489,7 @@ curl -u 用户:密码 -G "http://服务器/relojoeiro/api.php" -d recurso=calcul
 | `autonomia` | 每块手表还能撑多久，以秒为单位，为外部系统精简（`relogio=` 一个或多个 id；没有时为全部） |
 | `historico` | 一块手表的时间线，以及每种状态的时长。`relogio=`（一个或多个 id；`relogio_id` 也可以；没有时为全部）、`de=` 和 `ate=`（日期，或日期和时间：与时段相交的部分都会包含）、`estado=`（`rodizio`、`pulso`、`repouso`、`marca` 或某种时段类型如 `winder` 和 `sol`；一个或多个；`linha_estado` 也可以）、`ordem=`（`desc` 为默认，或 `asc`）、`limite=`（默认 100，最多 1000）和 `pagina=` |
 | `criterios` | 标准组以及每块手表带计算过程的分数 |
-| `eventos`、`destinos`、`agendas` | 自定义事件；消息推送目标，含每个接收的内容和今天的预览；日历，含每个日历中应有的内容 |
+| `eventos`、`destinos`、`agendas`、`para_onde` | 自定义事件；消息推送目标，含每个接收的内容和今天的预览（webhook 中还有请求预览）、所有者的邮件服务器以及能看到收藏的人；日历，含每个日历中应有的内容；什么发往哪里（消息类型 × 推送目标和日历，以及每个推送目标的照片） |
 | `ics` | ICS 链接类型日历的日历内容（无需登录，凭链接的密钥） |
 | `config`、`cron` | 收藏的设置（含推送目标和日历的摘要以及 cron 状态：从未运行、已停止或运行中）；cron 的执行记录，含时段摘要。在 `cron` 中：`de=` 和 `ate=`（日期，或日期和时间）、`situacao=`（`atividade`，默认；`erro`、`nada` 或 `todas`）、`busca=`（日志中的文本）、`limite=`（默认 100，最多 1000）和 `pagina=`；每个参数也可以加 `cron_` 前缀（`cron_de`……） |
 | `opcoes` | 一个主题的收藏选项（`grupo=`：`rotina`、`limites`、`telas`、`rodizio` 或 `avisos`；一个或多个，用逗号分隔），分三级：收藏、所有者的默认值和系统的默认值（每一级带 `pode_mudar`），每个选项带选择、生效的值及其来源。轮换设置和提醒页面读取的就是它 |
@@ -1485,7 +1516,7 @@ curl -u 用户:密码 -G "http://服务器/relojoeiro/api.php" -d recurso=calcul
 | `sql` | 仅限 master：数据库、通过 API 执行 SQL 当前接受的命令、表以及最近执行的日志（`limite`）；`tabela=`：该表的列 |
 | `documento` | 一个文档的文件（`id=<id>`）：用于显示（图片、视频、音频、PDF、文本）或下载（其他，或使用 `baixar=1`）；`mini=1` 是照片的缩略图。支持分段（Range），方便视频快进 |
 | `usuarios`、`migracoes` | master：账户面板，每个账户含其拥有的内容和密码哈希（用于以相同密码迁移：参见[用户与密码](#用户与密码)）；其他人只有自己的账户；尚待应用的迁移 |
-| `conta`、`colecoes`、`aprovacoes` | 我的账户（收藏、树、申请、令牌、已记住的设备、Web Push 设备、自己的邮件服务器；`parte=menu`：只返回菜单用的部分）；收藏和树；审批页面 |
+| `conta`、`colecoes`、`aprovacoes` | 我的账户（收藏、树、申请、令牌、已记住的设备、Web Push 设备、邮件服务器；`parte=menu`：只返回菜单用的部分）；收藏和树；审批页面 |
 | `manifest`、`sw` | 手机上的应用，无需登录：清单（JSON；带已记住设备的 cookie 时，`start_url` 打开即登录）和 *service worker*（JavaScript）。见[手机上的应用](#手机上的应用) |
 | `cadastro` | 公开注册，无需登录：是否开放以及邀请（`convite=<token>`）；没有任何账户或收藏的列表（申请访问凭所有者给出的编号） |
 | `instalacao` | 安装状态：数据库、是否为空、是否已安装并为最新、用户数量以及下一步。数据库为空时也会响应（使用令牌） |
@@ -1528,10 +1559,10 @@ curl -u 用户:密码 -G "http://服务器/relojoeiro/api.php" -d recurso=calcul
 | `formulas` | `nova`、`alterar`、`excluir` |
 | `criterios` | `conjunto_criar`、`conjunto_excluir`、`param_novo`、`param_excluir`、`param_pesos`、`sub_novo`、`sub_excluir`、`sub_medida`、`sub_mover`、`sub_pesos`、`faixas`、`ordem`、`restaurar` |
 | `config` | `salvar`（`<chave>`：收藏；所有者还可以用 `dono[<chave>]`：自己收藏的默认值；master 还可以用 `padroes[<chave>]`：系统默认值，以及 `parametros[<chave>]`：系统的运行参数；全部在一个事务中，不属于此请求的字段会使整个请求被拒绝）、`evento_salvar`、`evento_excluir` |
-| `destinos` | `salvar`（webhook、电子邮件或 Web Push，含接收内容）、`testar`（`qual=`：文本、早上或晚上）、`excluir` |
-| `agendas` | `salvar`（Google、CalDAV、Outlook 或 ICS）、`sincronizar`、`teste_criar`、`teste_remover`、`novo_link`（ICS）、`outlook_conectar`、`excluir` |
+| `destinos` | `salvar`（webhook、电子邮件、Web Push 或 Telegram，含接收内容和 `foto`；webhook 带 `pessoa_id[]`、`tipo_envia[<tipo>]` 和 `tipo_valor[<tipo>]`；电子邮件带 `servidor_id`）、`testar`（`qual=`：文本、早上或晚上）、`marcar`（`tipo`、`envia`：什么发往哪里 中的一个格子）、`foto`、`excluir` |
+| `agendas` | `salvar`（Google、CalDAV、Outlook 或 ICS）、`marcar`、`sincronizar`、`teste_criar`、`teste_remover`、`novo_link`（ICS）、`outlook_conectar`、`excluir` |
 | `usuarios` | `salvar`（带 `senha`，或带其他系统的 `senha_hash`；第一个用户使用令牌创建，是 master），以及仅限 master：`alterar`、`oficializar`、`prorrogar`、`voltar_demo`、`bloquear`、`transferir`、`dar_acesso`、`excluir` |
-| `conta` | `alterar`（电子邮件、语言、`nivel`：界面模式、密码、`opcoes[<chave>]`：其拥有的收藏的默认值；全部在一个事务中，不属于此请求的字段会使整个请求被拒绝）、`token_criar`、`token_revogar`、`aparelho_lembrar`（手机上的应用：此设备的密钥存入 cookie，无需密码进入）、`aparelho_esquecer`、`push_inscrever`、`push_cancelar`、`push_testar`、`smtp_salvar`（自己的邮件服务器；`proprio=0` 恢复使用系统的）、`smtp_testar`、`excluir`；仅限 master：`email_testar`、`vapid_gerar` |
+| `conta` | `alterar`（电子邮件、语言、`nivel`：界面模式、密码、`opcoes[<chave>]`：其拥有的收藏的默认值；全部在一个事务中，不属于此请求的字段会使整个请求被拒绝）、`token_criar`、`token_revogar`、`aparelho_lembrar`（手机上的应用：此设备的密钥存入 cookie，无需密码进入）、`aparelho_esquecer`、`push_inscrever`、`push_cancelar`、`push_testar`、`smtp_salvar`（默认邮件服务器；`proprio=0` 删除它）、`smtp_testar`、`servidor_salvar`、`servidor_excluir` 和 `servidor_testar`（邮件服务器，可多个，一个默认）、`excluir`；仅限 master：`email_testar`、`vapid_gerar` |
 | `colecoes` | `criar`、`renomear`、`excluir`、`arvore_copiar`、`arvore_renomear`、`arvore_excluir` |
 | `acessos`、`convites`、`pedidos` | `remover`、`sair`；`convidar`、`aprovar`、`recusar`、`reenviar`、`cancelar`、`aceitar`；`pedir`、`aprovar`、`recusar`、`cancelar` |
 | `cadastro` | 无需登录：`criar_conta`、`esqueci_senha`、`nova_senha` |
@@ -1718,12 +1749,12 @@ curl -H "X-Api-Token: $TOKEN" --data-urlencode recurso=usuarios --data-urlencode
 
 ### 服务器上的推送目标与日历
 
-每个收藏在**推送目标**和**日历**页面中创建自己的推送目标和日历。需要在服务器上配置的内容：
+每个收藏在**提醒 › 发往何处**（**推送目标**和**日历**标签）中创建自己的推送目标和日历。需要在服务器上配置的内容：
 
-- **Telegram：**用 @BotFather 创建一个机器人（它会给出令牌），并找到你的 `chat_id`（给机器人发一条消息，然后打开 `https://api.telegram.org/bot<token>/getUpdates`；群组的编号以 `-100` 开头；频道请使用它的 `@`，并将机器人设为管理员）。在**推送目标**中新建一个 **Telegram** 推送目标，填写聊天和令牌（加密保存在数据库中；留空则保留已保存的令牌）。它发送加粗的标题和正文，正文较长时分段发送，开启 `imagem_telegram` 时附带手表照片。Telegram 也可以作为 **webhook** 使用（以前的方式，仍然有效）：方法 `GET` 或 `POST`，地址 `https://api.telegram.org/bot<token>/sendMessage`，字段 `chat_id` = 该数字，`text` = `{mensagem}`；但 webhook 只发送正文，照片需要 Telegram 推送目标。任何其他桥接服务（n8n、Home Assistant、你自己的地址）都一样：系统把 `{titulo}`、`{mensagem}` 和 `{imagem}` 放到你指定的位置，响应为 2xx 即视为发送成功。长消息会分段发送。
-- **接受附件的桥接服务**（你自己的 Telegram 中转服务、n8n）：以文件形式接收照片。在 webhook 中，方法 `POST`，格式 **multipart**，**文件字段**填写桥接服务要求的名称（例如 `anexo`），**文件最大大小**填写它接受的上限（例如 2048 KB），它的令牌放在**请求头**中（加密保存），并在每个字段中选择它**何时**发送：**总是**（收件人）、**仅在带文件时**（附件类型、含 `{mensagem}` 的说明文字）或**仅在不带文件时**（平常的正文）。开启 `imagem_webhook` 且手表有照片时，会发送一个带照片及其字段的请求；没有照片或超过上限时，只发送正文。
+- **Telegram：**用 @BotFather 创建一个机器人（它会给出令牌），并找到你的 `chat_id`（给机器人发一条消息，然后打开 `https://api.telegram.org/bot<token>/getUpdates`；群组的编号以 `-100` 开头；频道请使用它的 `@`，并将机器人设为管理员）。在**推送目标**中新建一个 **Telegram** 推送目标，填写聊天和令牌（加密保存在数据库中；留空则保留已保存的令牌）。它发送加粗的标题和正文，正文较长时分段发送，开启 `imagem_telegram` 时附带手表照片。Telegram 也可以作为 **webhook** 使用（以前的方式，仍然有效）：方法 `GET` 或 `POST`，地址 `https://api.telegram.org/bot<token>/sendMessage`，字段 `chat_id` = 该数字，`text` = `{mensagem}`；但 webhook 只发送正文，照片需要 Telegram 推送目标。任何其他桥接服务（n8n、Home Assistant、你自己的地址）都一样：系统把 `{titulo}`、`{mensagem}`、`{imagem}`、`{telegram}` 和 `{arquivo_tipo}` 放到你指定的位置，响应为 2xx 即视为发送成功。长消息会分段发送。
+- **接受附件的桥接服务**（你自己的 Telegram 中转服务、n8n）：以文件形式接收照片。在 webhook 中，方法 `POST`，格式 **multipart**，**文件字段**填写桥接服务要求的名称（例如 `anexo`），**文件最大大小**填写它接受的上限（例如 2048 KB），它的令牌放在**请求头**中（加密保存），并在每个字段中选择它**何时**发送：**总是**（收件人）、**仅在带文件时**（附件类型、含 `{mensagem}` 的说明文字）或**仅在不带文件时**（平常的正文）。开启 `imagem_webhook` 且手表有照片时，会发送一个带照片及其字段的请求；没有照片或超过上限时，只发送正文。要发到每个人自己的 Telegram，在收件人中填 `{telegram}` 并在**去向**中勾选这些人（每人在**我的账户**中填写自己的 Telegram）；附件类型可以来自 `{arquivo_tipo}`（**文件类型**表）。
 - **电子邮件：**在 `config.php` 中配置 SMTP 服务器（`SMTP_HOST`、端口、安全方式、用户名和密码；Gmail 和 Outlook 需要应用专用密码）和 `EMAIL_REMETENTE`；或使用 `EMAIL_METODO = "mail"`，服务器上需有 sendmail。配置 `IMAP_*` 后，每封已发送的邮件都会在“已发送”中保存一份副本。master 可在**系统**页面的**邮件服务器**中测试：该框显示系统从 `config.php` 读到的内容（发送方式、发件人、SMTP、IMAP 和 POP；密码只显示是否*已设置*），并指出错误或缺少的地方（没有 `EMAIL_METODO`、端口与安全方式不匹配、密码为空、PHP 没有 `openssl`……）。**测试连接**会登录 SMTP、IMAP（并检查“已发送”文件夹）和 POP，但不发送任何内容；**发送一封测试邮件**会真正发到你填写的地址。之后会显示每个部分的结果以及**与服务器的对话**（逐行显示，不含密码），方便找到在哪一步停下。
-- **你自己的邮件服务器：**默认情况下，每个人发送的邮件（其收藏的邮件推送目标、邀请、访问申请及其答复）都通过系统的服务器发出。愿意的人可以在**我的账户 › 发送我的邮件**中使用自己的服务器：**我的服务器（SMTP）**、服务器、端口、安全、用户名、密码和发件人（Gmail：`smtp.gmail.com`、587、TLS、你的邮箱和一个应用专用密码；Outlook：`smtp-mail.outlook.com`、587、TLS）。密码加密保存在数据库中，不会再次显示（留空则保留已保存的）；**发送测试邮件**可以检查。**系统的服务器**恢复默认。非 master 用户只能使用互联网上的服务器，不能使用服务器所在网络中的任何地址；“已发送”中的副本（`IMAP_*`）只适用于系统的服务器。
+- **你自己的邮件服务器：**默认情况下，每个人发送的邮件（其收藏的邮件推送目标、邀请、访问申请及其答复）通过系统的服务器发出。愿意的人可以在**提醒 › 发往何处 › 邮件服务器**中添加自己的服务器，想要多少都行：名称、**默认**、服务器、端口、安全、用户、密码和发件人（Gmail：`smtp.gmail.com`、587、TLS、你的邮箱和一个应用专用密码；Outlook：`smtp-mail.outlook.com`、587、TLS）。默认服务器负责邀请、申请和忘记密码；每个邮件推送目标选择通过哪个发出。密码加密保存在数据库中，不会再显示（留空则保留已保存的）；**发送测试邮件**可逐个检查。一个都没有时，恢复使用系统的服务器。**我的账户 › 我的邮件发送**显示你的邮件现在通过哪里发出，并链接到列表。非 master 只能使用互联网上的服务器，不能用服务器所在网络中的；已发送中的副本（`IMAP_*`）只属于系统的服务器。
 - **Web Push：**网站必须通过 **https** 打开。master 在**我的账户 › Web Push 密钥**中生成密钥，并把两行复制到 `config.php`。之后，每个人在**我的账户**中为自己的设备打开通知（在 iPhone 上，先把网站添加到主屏幕），Web Push 推送目标会发往它所指向的人的设备。
 - **Google 日历：**在 Google Cloud 中创建一个**服务账号**并下载 JSON 密钥；把你的日历共享给服务账号的电子邮件，并授予修改事件的权限；在**日历**中粘贴密钥的 JSON（它会加密保存在数据库中）和日历 ID。只有 master 可以不粘贴 JSON，而是填写服务器上某个文件的路径。
 - **CalDAV（Nextcloud、iCloud、Fastmail）：**日历地址、用户名和密码。在 **iCloud** 上使用**应用专用密码**（appleid.apple.com › App 专用密码），日历地址位于 `caldav.icloud.com`。
@@ -1755,6 +1786,8 @@ curl -H "X-Api-Token: $TOKEN" --data-urlencode recurso=usuarios --data-urlencode
 **Telegram 推送目标（v70）。** 新增 `telegram` 推送目标类型和 `destino_telegram` 表（聊天和机器人令牌，加密）。已有的推送目标，包括以 webhook 方式配置的 Telegram，都保持不变。消息中照片的选项不需要表：它们在三个层级中初始均为关闭。
 
 **带文件的 webhook（v71）。** 为 webhook 新增 `multipart` 格式、文件字段及其最大大小，并为 webhook 的每个字段新增**何时**（总是、仅在带文件时、仅在不带文件时）。已有的 webhook 保持不变：字段总是发送，不发送文件。
+
+**提醒 › 发往何处（v72）。** 邮件服务器变为每人可有多个（`email_servidor` 表，带名称和默认标记）：之前自己的服务器（`usuario_smtp`，每人一个）成为第一个，即**我的服务器**，作为默认，密码保持不变，旧表删除。邮件推送目标新增发出所用的服务器（留空：默认）；每个推送目标新增自己的照片选择（留空：跟随服务选项）；webhook 新增文件类型（`destino_webhook_tipo`）和去向（`destino_pessoa`）；人员新增 Telegram（`usuario.telegram`）。已有的推送目标保持不变：照片按选项，所有文件类型都以出厂值发送，webhook 发给所有者。
 
 `schema.sql` 和每个迁移都是**四种数据库共用的一个文件**：结构（`CREATE TABLE`、`ALTER TABLE`）用 MySQL 方言书写，由 [`banco.php`](banco.php) 转换为 Postgres、SQLite 和 Firebird（`AUTO_INCREMENT`、`ENUM`、`TINYINT`、`DATETIME`、表内的 `INDEX`、`AFTER` 以及 `MODIFY COLUMN`，后者在 SQLite 上会重建表）。数据（`INSERT`、`UPDATE`）使用四种数据库通用的 SQL：不用 `GROUP_CONCAT`、`IF()` 或 `FIND_IN_SET`。`INSERT IGNORE`、`REPLACE INTO`、`NOW()`、`LEAST`、`GREATEST`、`LENGTH`、`DATE()`、`<=>`、`LIMIT`/`OFFSET`、不带 `FROM` 的 `SELECT`、多行 `INSERT` 和 `CONCAT` 都可以使用（`CONCAT` 不要带 NULL 参数：在 Postgres 中 NULL 会变成空文本，在 MySQL 中结果会变成 NULL）。迁移 v2 到 v8 早于这一做法，只用于升级旧的 MySQL 数据库：Postgres、SQLite 或 Firebird 数据库一创建就是当前版本。
 
@@ -2006,7 +2039,7 @@ api.php?recurso=codigo&conteudo=1&f[arquivos][camada]=tela   所有界面相关�
 | [`banco.php`](banco.php) | 数据库：与 MySQL、Postgres、SQLite 或 Firebird 的连接，以及 SQL 在它们之间的转换 |
 | [`operacoes.php`](operacoes.php) | 每次写入的规则：校验和消息 |
 | [`cron.php`](cron.php) | 计划、当天的时段、早上和晚上两轮、事件、日历以及文档的维护 |
-| `index.php`、`plano.php`、`desejos.php`、`estatisticas.php`、`hora.php`、`acessorios.php`、`winders.php`、`programas.php`、`movimentos.php`、`galeria.php`、`passaporte.php`、`ficha.php`、`documentos.php`、`historico.php`、`avisos.php`、`modos.php`、`configuracao.php`、`destinos.php`、`agendas.php`、`criterios.php`、`grupos.php`、`cadastros.php`、`execucoes.php`、`conta.php`、`aprovacoes.php`、`usuarios.php`、`cadastro.php` | 页面（只有骨架；`cadastro.php` 是公开页面） |
+| `index.php`、`plano.php`、`desejos.php`、`estatisticas.php`、`hora.php`、`acessorios.php`、`winders.php`、`programas.php`、`movimentos.php`、`galeria.php`、`passaporte.php`、`ficha.php`、`documentos.php`、`historico.php`、`avisos.php`、`modos.php`、`configuracao.php`、`destinos.php`、`agendas.php`、`servidores_email.php`、`para_onde.php`、`criterios.php`、`grupos.php`、`cadastros.php`、`execucoes.php`、`conta.php`、`aprovacoes.php`、`usuarios.php`、`cadastro.php` | 页面（只有骨架；`cadastro.php` 是公开页面） |
 | `relojinho.js` | 菜单栏和网站图标上的小手表：24 种用 canvas 绘制、显示准确时间的手表，每小时一块（按顺序、抽取或不重复） |
 | `sw.js`、`offline.html`、`icone-*.png` | 手机上的应用：*service worker*（由 `recurso=sw` 提供，前面带版本号：界面缓存、无连接页面和 Web Push）、**没有网络连接**页面和图标（192、512 和 180 px） |
 | `ajuda.php` | 帮助页面：只有骨架；`ajuda.js` 向 API 请求文本（`recurso=manual`：README 中面向用户的章节，已在 `lib.php` 中转换为 HTML） |

@@ -86,6 +86,12 @@ module.exports = [
   { nome: 'configuracao-sistema', url: 'configuracao.php?nivel=sistema' },
   { nome: 'avisos', url: 'avisos.php' },
   { nome: 'avisos-editar', url: 'avisos.php?editar=1&evento=1' },
+  // Avisos › Para onde vão: as quatro abas (os destinos e as agendas do cenário, desligados; o servidor de e-mail próprio dele;
+  // a tabela do que vai para onde)
+  { nome: 'destinos', url: 'destinos.php' },
+  { nome: 'agendas', url: 'agendas.php' },
+  { nome: 'servidores-email', url: 'servidores_email.php' },
+  { nome: 'para-onde', url: 'para_onde.php' },
   { nome: 'documentos', url: 'documentos.php?relogio=1' },
   { nome: 'execucoes', url: 'execucoes.php' },
   { nome: 'usuarios', url: 'usuarios.php' },

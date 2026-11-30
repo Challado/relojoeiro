@@ -266,11 +266,42 @@ function nivel_ocultos()
     return nivel_atual() === "basico" ? NIVEL_BASICO_OCULTOS : [];
 }
 
+// Os dados de um servidor de e-mail num pedido (conta: smtp_salvar e servidor_salvar), conferidos: [erros, host, porta,
+// seguranca, usuario, senha cifrada, remetente]. $atual: a conta do servidor que está sendo mudado (a senha vazia mantém a
+// dele; sem usuário, sem senha); $u: quem grava (quem não é master só usa servidores da internet)
+function email_servidor_campos($d, $atual, $u)
+{
+    $erros = [];
+    $host = strtolower(trim((string)($d["host"] ?? "")));
+    $seg = strtolower(trim((string)($d["seguranca"] ?? "tls")));
+    $porta = trim((string)($d["porta"] ?? "")) === "" ? ($seg === "ssl" ? 465 : 587) : (int)$d["porta"];
+    $usuario = trim((string)($d["usuario"] ?? ""));
+    $remetente = trim((string)($d["remetente"] ?? ""));
+    $remetente = $remetente !== "" ? $remetente : (filter_var($usuario, FILTER_VALIDATE_EMAIL) !== false ? $usuario : (string)($u["email"] ?? ""));
+    $senha = (string)($d["senha"] ?? "");
+    $cifrada = $usuario === "" ? null : ($senha !== "" ? segredo_cifrar($senha) : ($atual !== null && $atual["senha"] !== "" ? segredo_cifrar($atual["senha"]) : null));
+    if ($host === "" || mb_strlen($host, "UTF-8") > 200 || preg_match('/^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$|^\[[0-9a-f:]+\]$/', $host) !== 1) {
+        $erros[] = t("Informe o servidor de SMTP (um nome como smtp.gmail.com).");
+    } elseif (!lista_fixa_tem("email_seguranca", $seg)) {
+        $erros[] = lista_fixa_recusa("seguranca", "email_seguranca");
+    } elseif ($porta < 1 || $porta > 65535) {
+        $erros[] = t("Porta inválida: de 1 a 65535 (o comum: 587 com tls, 465 com ssl).");
+    } elseif (filter_var($remetente, FILTER_VALIDATE_EMAIL) === false || mb_strlen($remetente, "UTF-8") > 200) {
+        $erros[] = t("Informe o remetente: o e-mail que aparece como de quem a mensagem vem.");
+    } elseif (mb_strlen($usuario, "UTF-8") > 200 || strlen($senha) > 500) {
+        $erros[] = t("O usuário vai até 200 caracteres, e a senha até 500.");
+    } elseif ($u["papel"] !== "master" && ($e_h = host_externo($host)[0]) !== "") {
+        $erros[] = $e_h;
+    }
+    return [$erros, $host, $porta, $seg, $usuario, $cifrada, $remetente];
+}
+
 // Um usuário como a API mostra (sem o hash da senha)
 function usuario_publico($u)
 {
     $exp = $u["expira_em"] ?? null;
     return ["id" => (int)$u["id"], "login" => $u["login"], "email" => $u["email"] ?? null, "papel" => $u["papel"], "idioma" => $u["idioma"] ?? null, "fuso" => $u["fuso"] ?? null,
+        "telegram" => ($u["telegram"] ?? null) !== null && (string)$u["telegram"] !== "" ? (string)$u["telegram"] : null,
         "nivel" => ($u["nivel"] ?? "avancado") === "basico" ? "basico" : "avancado",
         "criado" => $u["criado"], "ultimo_acesso" => $u["ultimo_acesso"] ?? null, "expira_em" => $exp, "demo" => $exp !== null,
         "dias_restantes" => $exp !== null ? max(0, (int)ceil((strtotime((string)$exp) - time()) / 86400)) : null, "bloqueado" => (int)($u["bloqueado"] ?? 0) === 1,
@@ -677,8 +708,10 @@ function conta_consulta()
             // servidor de e-mail do sistema, que hoje a página Sistema mostra (recurso=sistema, email)
             "rodizio_sistema" => opcao_do_sistema_ou_padrao("rodizio_ativo")[0] === "1", "recupera_ontem_sistema" => opcao_do_sistema_ou_padrao("recupera_ontem")[0] === "1",
             "email" => usuario_master() ? email_config_resumo() : null,
-            // o SMTP próprio da pessoa (os e-mails dela saem por ele; sem ele, pelo do sistema), sem a senha
+            // o servidor de e-mail padrão da pessoa (os e-mails dela saem por ele; sem ele, pelo do sistema), sem a senha: o formato
+            // de antes da v72; todos os servidores dela (Avisos › Servidores de e-mail) em servidores_email
             "smtp" => smtp_proprio_api($uid),
+            "servidores_email" => email_servidores_api($uid),
             "demo_dias" => demo_dias(), "linguas" => array_map(function ($k) { return ["codigo" => $k, "nome" => LINGUAS[$k]["nome"]]; }, array_keys(LINGUAS)),
             // os modos da interface, para a escolha em Minha conta
             "niveis" => array_map(function ($k) { return ["codigo" => $k, "nome" => t(NIVEIS[$k])]; }, array_keys(NIVEIS)),
@@ -939,7 +972,8 @@ function convite_mandar($convite_id)
 // (nome), token_revogar (id), aparelho_lembrar (nome: o aplicativo no celular entra sem a senha por este aparelho; grava o
 // cookie), aparelho_esquecer (id; vazio: este aparelho), push_inscrever (endpoint, p256dh, auth, aparelho), push_cancelar (id ou endpoint),
 // push_testar, smtp_salvar (o SMTP próprio: proprio=0 volta ao do sistema; proprio=1 com host, porta, seguranca, usuario,
-// senha e remetente), smtp_testar (para), e, só o master: email_testar (para), vapid_gerar
+// senha e remetente), smtp_testar (para), servidor_salvar (id, nome, padrao e os campos do smtp_salvar),
+// servidor_excluir (id), servidor_testar (id, para), e, só o master: email_testar (para), vapid_gerar
 function op_conta($acao, $d)
 {
     $u = usuario_atual();
@@ -968,7 +1002,7 @@ function op_conta($acao, $d)
                 }
             }
         }
-        $erros = array_merge($erros, pedido_campos_conferir($d, ["email", "idioma", "nivel", "fuso", "senha", "senha_atual", "senha_confirmacao", "opcoes"], function ($k) {
+        $erros = array_merge($erros, pedido_campos_conferir($d, ["email", "idioma", "nivel", "fuso", "telegram", "senha", "senha_atual", "senha_confirmacao", "opcoes"], function ($k) {
             if (isset(OPCOES[$k])) {
                 return t("{1}: no conta/alterar, as opções vão em opcoes[{1}] (o padrão das suas coleções); a escolha de uma coleção é o config/salvar com {1}. Nada foi gravado.", [1 => $k]);
             }
@@ -1023,6 +1057,15 @@ function op_conta($acao, $d)
                 $erros[] = t("Fuso horário desconhecido: use um nome como America/Sao_Paulo ou Europe/Lisbon (a lista de Minha conta), navegador (o do aparelho) ou vazio (o da coleção).");
             } else {
                 $campos["fuso"] = trim((string)$d["fuso"]) === "navegador" ? "navegador" : fuso_valido($d["fuso"]);
+            }
+        }
+        // o Telegram da pessoa (@usuario ou o número da conversa): a âncora {telegram} dos webhooks que vão para ela; vazio: nenhum
+        if (array_key_exists("telegram", $d)) {
+            $tg = trim((string)$d["telegram"]);
+            if ($tg !== "" && preg_match("/^(@[A-Za-z][A-Za-z0-9_]{4,31}|-?[0-9]{1,20})\$/", $tg) !== 1) {
+                $erros[] = t("Telegram: o @ do seu usuário (como @maria_silva) ou o número da conversa (como 123456789); vazio: nenhum.");
+            } else {
+                $campos["telegram"] = $tg !== "" ? $tg : null;
             }
         }
         if ((string)($d["senha"] ?? "") !== "") {
@@ -1155,42 +1198,101 @@ function op_conta($acao, $d)
     } elseif ($acao === "smtp_salvar") {
         // o servidor de e-mail próprio da pessoa (Gmail, Outlook, o do provedor): os e-mails que ela manda (os destinos de
         // e-mail das coleções dela, os convites, os pedidos e as respostas) saem por ele; sem ele, pelo do sistema
+        // (o formato de antes da v72: um servidor só, que agora é o padrão da pessoa; os outros: servidor_salvar)
+        $padrao_atual = email_conta_usuario($uid);
         if ((string)($d["proprio"] ?? "1") === "0") {
-            sem_escopo(function () use ($uid) { sql("DELETE FROM usuario_smtp WHERE usuario_id = ?", [$uid]); });
+            if ($padrao_atual !== null) {
+                sem_escopo(function () use ($padrao_atual) { sql("DELETE FROM email_servidor WHERE id = ?", [(int)$padrao_atual["id"]]); });
+                email_servidor_padrao_garantir($uid);
+            }
             $msg = email_metodo() !== null ? t("Os seus e-mails saem pelo servidor do sistema.") : t("Sem o servidor próprio: o sistema não tem servidor de e-mail, e os seus e-mails não saem.");
         } else {
-            $atual = email_conta_usuario($uid);
-            $host = strtolower(trim((string)($d["host"] ?? "")));
-            $seg = strtolower(trim((string)($d["seguranca"] ?? "tls")));
-            $porta = trim((string)($d["porta"] ?? "")) === "" ? ($seg === "ssl" ? 465 : 587) : (int)$d["porta"];
-            $usuario = trim((string)($d["usuario"] ?? ""));
-            $remetente = trim((string)($d["remetente"] ?? ""));
-            $remetente = $remetente !== "" ? $remetente : (filter_var($usuario, FILTER_VALIDATE_EMAIL) !== false ? $usuario : (string)($u["email"] ?? ""));
-            // a senha vazia mantém a gravada (a tela não a mostra); sem usuário, sem senha
-            $senha = (string)($d["senha"] ?? "");
-            $cifrada = $usuario === "" ? null : ($senha !== "" ? segredo_cifrar($senha) : ($atual !== null && $atual["senha"] !== "" ? segredo_cifrar($atual["senha"]) : null));
-            if ($host === "" || mb_strlen($host, "UTF-8") > 200 || preg_match('/^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$|^\[[0-9a-f:]+\]$/', $host) !== 1) {
-                $erros[] = t("Informe o servidor de SMTP (um nome como smtp.gmail.com).");
-            } elseif (!lista_fixa_tem("email_seguranca", $seg)) {
-                $erros[] = lista_fixa_recusa("seguranca", "email_seguranca");
-            } elseif ($porta < 1 || $porta > 65535) {
-                $erros[] = t("Porta inválida: de 1 a 65535 (o comum: 587 com tls, 465 com ssl).");
-            } elseif (filter_var($remetente, FILTER_VALIDATE_EMAIL) === false || mb_strlen($remetente, "UTF-8") > 200) {
-                $erros[] = t("Informe o remetente: o e-mail que aparece como de quem a mensagem vem.");
-            } elseif (mb_strlen($usuario, "UTF-8") > 200 || strlen($senha) > 500) {
-                $erros[] = t("O usuário vai até 200 caracteres, e a senha até 500.");
-            } elseif ($u["papel"] !== "master" && ($e_h = host_externo($host)[0]) !== "") {
-                $erros[] = $e_h;
+            [$e_s, $host, $porta, $seg, $usuario, $cifrada, $remetente] = email_servidor_campos($d, $padrao_atual, $u);
+            if (count($e_s) > 0) {
+                $erros = array_merge($erros, $e_s);
             } else {
-                sem_escopo(function () use ($uid, $host, $porta, $seg, $usuario, $cifrada, $remetente) {
-                    sql("DELETE FROM usuario_smtp WHERE usuario_id = ?", [$uid]);
-                    sql("INSERT INTO usuario_smtp (usuario_id, host, porta, seguranca, usuario, senha_cifrada, remetente, criado) VALUES (?, ?, ?, ?, ?, ?, ?, NOW())",
-                        [$uid, $host, $porta, $seg, $usuario !== "" ? $usuario : null, $cifrada, $remetente]);
+                sem_escopo(function () use ($uid, $host, $porta, $seg, $usuario, $cifrada, $remetente, $padrao_atual) {
+                    if ($padrao_atual !== null) {
+                        sql("UPDATE email_servidor SET host = ?, porta = ?, seguranca = ?, usuario = ?, senha_cifrada = ?, remetente = ? WHERE id = ?",
+                            [$host, $porta, $seg, $usuario !== "" ? $usuario : null, $cifrada, $remetente, (int)$padrao_atual["id"]]);
+                    } else {
+                        sql("INSERT INTO email_servidor (usuario_id, nome, padrao, host, porta, seguranca, usuario, senha_cifrada, remetente, criado) VALUES (?, ?, 1, ?, ?, ?, ?, ?, ?, NOW())",
+                            [$uid, t("Meu servidor"), $host, $porta, $seg, $usuario !== "" ? $usuario : null, $cifrada, $remetente]);
+                    }
                 });
                 $msg = t("Servidor de e-mail próprio gravado: os seus e-mails saem por {1}, de {2}. Mande um e-mail de teste para conferir.", [1 => $host . ":" . $porta, 2 => $remetente]);
             }
         }
         $extra = ["smtp" => smtp_proprio_api($uid)];
+    } elseif ($acao === "servidor_salvar") {
+        // um servidor de e-mail da pessoa (Avisos › Servidores de e-mail): id (0 cria), nome, padrao (1: os e-mails dela saem
+        // por ele; o padrão de antes deixa de ser), host, porta, seguranca, usuario, senha (vazia mantém a gravada), remetente
+        $id = (int)($d["id"] ?? 0);
+        $atual = $id > 0 ? email_servidor_de($uid, $id) : null;
+        $nome = trim((string)($d["nome"] ?? ($atual["nome"] ?? "")));
+        if ($id > 0 && $atual === null) {
+            $erros[] = t("Servidor de e-mail não encontrado.");
+        } elseif ($nome === "" || mb_strlen($nome, "UTF-8") > 80) {
+            $erros[] = t("Dê um nome ao servidor de e-mail (até 80 caracteres), como Meu Gmail.");
+        } elseif ((int)sem_escopo(function () use ($uid, $nome, $id) { return valor("SELECT COUNT(*) FROM email_servidor WHERE usuario_id = ? AND nome = ? AND id <> ?", [$uid, $nome, $id]); }) > 0) {
+            $erros[] = t("Você já tem um servidor de e-mail com o nome {1}.", [1 => $nome]);
+        } else {
+            [$e_s, $host, $porta, $seg, $usuario, $cifrada, $remetente] = email_servidor_campos($d, $atual, $u);
+            $erros = array_merge($erros, $e_s);
+            if (count($erros) === 0) {
+                $padrao = (string)($d["padrao"] ?? ($atual !== null && $atual["padrao"] ? "1" : "0")) === "1";
+                $id = sem_escopo(function () use ($uid, $id, $nome, $padrao, $host, $porta, $seg, $usuario, $cifrada, $remetente) {
+                    if ($padrao) {
+                        sql("UPDATE email_servidor SET padrao = 0 WHERE usuario_id = ?", [$uid]);
+                    }
+                    if ($id > 0) {
+                        sql("UPDATE email_servidor SET nome = ?, padrao = ?, host = ?, porta = ?, seguranca = ?, usuario = ?, senha_cifrada = ?, remetente = ? WHERE id = ? AND usuario_id = ?",
+                            [$nome, $padrao ? 1 : 0, $host, $porta, $seg, $usuario !== "" ? $usuario : null, $cifrada, $remetente, $id, $uid]);
+                        return $id;
+                    }
+                    sql("INSERT INTO email_servidor (usuario_id, nome, padrao, host, porta, seguranca, usuario, senha_cifrada, remetente, criado) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())",
+                        [$uid, $nome, $padrao ? 1 : 0, $host, $porta, $seg, $usuario !== "" ? $usuario : null, $cifrada, $remetente]);
+                    return ultimo_id();
+                });
+                email_servidor_padrao_garantir($uid);
+                $msg = t("Servidor de e-mail {1} salvo: sai por {2}, de {3}. Mande um e-mail de teste para conferir.", [1 => $nome, 2 => $host . ":" . $porta, 3 => $remetente]);
+            }
+        }
+        $extra = ["id" => $id, "servidores_email" => email_servidores_api($uid)];
+    } elseif ($acao === "servidor_excluir") {
+        // um servidor de e-mail da pessoa sai; os destinos de e-mail que saíam por ele voltam ao padrão (e, sem o padrão, outro vira)
+        $atual = email_servidor_de($uid, (int)($d["id"] ?? 0));
+        if ($atual === null) {
+            $erros[] = t("Servidor de e-mail não encontrado.");
+        } else {
+            sem_escopo(function () use ($atual) { sql("DELETE FROM email_servidor WHERE id = ?", [(int)$atual["id"]]); });
+            email_servidor_padrao_garantir($uid);
+            $msg = t("Servidor de e-mail {1} excluído.", [1 => $atual["nome"]]);
+        }
+        $extra = ["servidores_email" => email_servidores_api($uid)];
+    } elseif ($acao === "servidor_testar") {
+        // o teste de um servidor de e-mail da pessoa: conecta e entra (sem mandar nada) e, com para, manda um e-mail de teste
+        $atual = email_servidor_de($uid, (int)($d["id"] ?? 0));
+        $para = trim((string)($d["para"] ?? ""));
+        if ($atual === null) {
+            $erros[] = t("Servidor de e-mail não encontrado.");
+        } elseif ($para !== "" && filter_var($para, FILTER_VALIDATE_EMAIL) === false) {
+            $erros[] = t("E-mail inválido.");
+        } else {
+            $r = email_testar($para, $uid, $atual);
+            $extra = ["teste" => $r];
+            $partes = [];
+            foreach (["smtp" => "SMTP", "envio" => t("envio")] as $k => $nome_p) {
+                if ($r[$k] !== null) {
+                    $partes[] = $nome_p . ": " . ($r[$k]["ok"] ? t("ok") : t("erro ({1})", [1 => $r[$k]["erro"]]));
+                }
+            }
+            if (($r["smtp"] !== null && !$r["smtp"]["ok"]) || ($r["envio"] !== null && !$r["envio"]["ok"])) {
+                $erros[] = t("Teste do e-mail ({1}): {2}.", [1 => $atual["nome"], 2 => implode("; ", $partes)]);
+            } else {
+                $msg = t("Teste do e-mail ({1}): {2}.", [1 => $atual["nome"], 2 => implode("; ", $partes)]);
+            }
+        }
     } elseif ($acao === "smtp_testar") {
         // o teste do SMTP próprio: conecta e entra (sem mandar nada) e, com para, manda um e-mail de teste por ele
         $para = trim((string)($d["para"] ?? ""));

@@ -5552,6 +5552,38 @@ function recebe_gravar($tabela, $id, $d)
     }
 }
 
+// Uma casa de Avisos › O que vai para onde: tipo (dia, vespera, um aviso, ev<id>) e envia (1 vai, 0 não vai) num destino ou
+// numa agenda; os outros tipos e os modelos próprios ficam como estão. Devolve os erros
+function recebe_marcar($tabela, $alvo, $d)
+{
+    $tipos = tipos_de_aviso();
+    $tipo = (string)($d["tipo"] ?? "");
+    $envia = (string)($d["envia"] ?? "");
+    if (!isset($tipos[$tipo])) {
+        return [t("Aviso desconhecido: {1}.", [1 => $tipo])];
+    }
+    if ($envia !== "0" && $envia !== "1") {
+        return [t("envia: 1 (vai) ou 0 (não vai).")];
+    }
+    $marcados = array_values(array_filter(array_keys($tipos), function ($k) use ($tipo, $envia, $alvo) { return $k === $tipo ? $envia === "1" : alvo_envia($alvo, $k); }));
+    recebe_gravar($tabela, (int)$alvo["id"], ["envia" => $marcados]);
+    return [];
+}
+
+// A mensagem de uma casa marcada: "Relógio do dia vai por Telegram." ou "... não vai por ..."
+function recebe_marcar_msg($nome, $d)
+{
+    $tipo = tipos_de_aviso()[(string)$d["tipo"]][0];
+    return (string)$d["envia"] === "1" ? t("{1} vai por {2}.", [1 => $tipo, 2 => $nome]) : t("{1} não vai por {2}.", [1 => $tipo, 2 => $nome]);
+}
+
+// A foto de um destino num pedido: vazio (null: segue a opção do serviço), 1 ou 0; outra coisa: false
+function destino_foto_valor($v)
+{
+    $v = trim((string)$v);
+    return $v === "" ? null : ($v === "1" ? 1 : ($v === "0" ? 0 : false));
+}
+
 // Os erros comuns de destino e agenda: nome, modelo, idioma, os tipos marcados e os modelos próprios
 function recebe_erros($d, $tabela, $id)
 {
@@ -5604,11 +5636,14 @@ function recebe_inicial($tabela, $id)
 //     corpo_json (só no json: o modelo do corpo; vazio: os campos viram o objeto), campo_nome[], campo_valor[] e campo_quando[]
 //     (os campos, na ordem: a lista inteira; quando: sempre, com_arquivo ou sem_arquivo), arquivo_campo e arquivo_max_kb (no
 //     multipart: o campo em que a foto vai e o tamanho máximo dela), cabecalho_nome[] e cabecalho_valor[] (os cabeçalhos; o
-//     valor vazio mantém o guardado); o
-//     e-mail: para (um ou mais endereços, separados por vírgula); o Web Push: usuario_id (quem vê a coleção; sem ele, você); o
+//     valor vazio mantém o guardado), tipo_envia[<familia>] e tipo_valor[<familia>] (os tipos de arquivo: imagem, documento,
+//     video, audio; se vai e o valor do {arquivo_tipo}), pessoa_id[] (para quem: um pedido por pessoa, com o {telegram} dela;
+//     nenhuma: o dono); o
+//     e-mail: para (um ou mais endereços, separados por vírgula) e servidor_id (um servidor do dono; vazio: o padrão); o Web Push: usuario_id (quem vê a coleção; sem ele, você); o
 //     Telegram: chat_id (o número do chat ou do grupo, ou o @canal) e token (o do bot, do @BotFather; guardado cifrado, nunca
 //     volta; vazio mantém o guardado);
-//     e o que recebe: envia[] e modelo_<tipo>). Destino novo recebe o que o modelo.json diz.
+//     foto (vazio: segue a opção do serviço; 1 ou 0) e o que recebe: envia[] e modelo_<tipo>). Destino novo recebe o que o modelo.json diz.
+//   marcar (id, tipo, envia: uma casa de O que vai para onde); foto (id, foto)
 //   excluir (id); testar (id; qual: manha (a mensagem desta manhã), noite (a da noite) ou texto (uma mensagem de teste))
 // ---------------------------------------------------------------------------------------------------------------------
 function op_destinos($acao, $d)
@@ -5661,14 +5696,42 @@ function op_destinos($acao, $d)
                 }
             }
             if (array_key_exists("corpo_json", $d) && trim((string)$d["corpo_json"]) !== ""
-                && json_decode(strtr((string)$d["corpo_json"], ["{titulo}" => "t", "{mensagem}" => "m", "{imagem}" => "i"]), true) === null) {
-                $erros[] = t("O corpo JSON não é um JSON válido (os marcadores {titulo}, {mensagem} e {imagem} vão dentro das aspas).");
+                && json_decode(strtr((string)$d["corpo_json"], ["{titulo}" => "t", "{mensagem}" => "m", "{imagem}" => "i", "{telegram}" => "g", "{arquivo_tipo}" => "a"]), true) === null) {
+                $erros[] = t("O corpo JSON não é um JSON válido (os marcadores {titulo}, {mensagem}, {imagem}, {telegram} e {arquivo_tipo} vão dentro das aspas).");
+            }
+            // os tipos de arquivo: cada família (imagem, documento, video, audio) vai ou não, e o valor do {arquivo_tipo} dela
+            foreach (["tipo_envia", "tipo_valor"] as $k) {
+                foreach ((array)($d[$k] ?? []) as $fam => $v) {
+                    if (!isset(WEBHOOK_TIPOS[(string)$fam])) {
+                        $erros[] = t("Tipo de arquivo desconhecido: {1} (use {2}).", [1 => $fam, 2 => implode(", ", array_keys(WEBHOOK_TIPOS))]);
+                        break 2;
+                    }
+                    if ($k === "tipo_envia" && !in_array((string)$v, ["0", "1"], true)) {
+                        $erros[] = t("tipo_envia[{1}]: 1 (o arquivo vai) ou 0 (não vai).", [1 => $fam]);
+                        break 2;
+                    }
+                    if ($k === "tipo_valor" && (mb_strlen(trim((string)$v), "UTF-8") > 80 || preg_match('/[\x00-\x1f]/', (string)$v) === 1)) {
+                        $erros[] = t("O valor do {arquivo_tipo} vai até 80 caracteres, numa linha só.");
+                        break 2;
+                    }
+                }
+            }
+            // para quem: as pessoas que veem a coleção (cada uma ganha um pedido, com o {telegram} dela)
+            $membros = array_map("intval", array_column(membros_da_colecao(), "id"));
+            $pessoas = array_key_exists("pessoa_id", $d) ? array_values(array_unique(array_map("intval", array_filter((array)$d["pessoa_id"], function ($x) { return (string)$x !== ""; })))) : null;
+            if ($pessoas !== null && count(array_diff($pessoas, $membros)) > 0) {
+                $erros[] = t("Para quem: só quem vê esta coleção.");
             }
         } elseif ($tipo === "email") {
             $para = trim((string)($d["para"] ?? ($atual["email"]["para"] ?? "")));
             $lista = array_filter(array_map("trim", explode(",", $para)));
             if (count($lista) === 0 || strlen($para) > 500 || count(array_filter($lista, function ($x) { return filter_var($x, FILTER_VALIDATE_EMAIL) === false; })) > 0) {
                 $erros[] = t("Para: um ou mais e-mails, separados por vírgula.");
+            }
+            // o servidor por que sai: um do dono da coleção (vazio: o padrão dele, senão o do sistema)
+            $servidor = array_key_exists("servidor_id", $d) ? (trim((string)$d["servidor_id"]) !== "" ? (int)$d["servidor_id"] : null) : ($atual["email"]["servidor_id"] ?? null);
+            if ($servidor !== null && email_servidor_de(dono_da_colecao(), $servidor) === null) {
+                $erros[] = t("Servidor de e-mail: um dos servidores do dono da coleção (Avisos › Servidores de e-mail), ou vazio para o padrão.");
             }
         } elseif ($tipo === "telegram") {
             $chat = trim((string)($d["chat_id"] ?? ($atual["telegram"]["chat_id"] ?? "")));
@@ -5687,6 +5750,10 @@ function op_destinos($acao, $d)
                 $erros[] = t("O Web Push vai para alguém que vê esta coleção.");
             }
         }
+        $foto = array_key_exists("foto", $d) ? destino_foto_valor($d["foto"]) : ($atual["foto_escolha"] ?? null);
+        if ($foto === false) {
+            $erros[] = t("Foto: vazio (segue a opção do serviço), 1 (vai) ou 0 (não vai).");
+        }
         if (count($erros) === 0) {
             $nome = trim((string)($d["nome"] ?? $atual["nome"]));
             $ativo = array_key_exists("ativo", $d) ? ((string)$d["ativo"] === "1" ? 1 : 0) : ($atual ? ($atual["ativo"] ? 1 : 0) : 1);
@@ -5698,9 +5765,9 @@ function op_destinos($acao, $d)
             $fuso_alvo = array_key_exists("fuso", $d) ? fuso_valido($d["fuso"]) : ($atual["fuso"] ?? null);
             $modelo = array_key_exists("modelo", $d) ? str_replace("\r\n", "\n", (string)$d["modelo"]) : ($atual ? $atual["modelo"] : modelo_tradutor(lingua_valida(cfg("idioma")) ?? "pt-BR")(modelo_ler()["mensagens"]["modelo"]));
             if ($atual) {
-                sql("UPDATE destino SET nome = ?, ativo = ?, idioma = ?, fuso = ?, modelo = ? WHERE id = ?", [$nome, $ativo, $idioma, $fuso_alvo, $modelo, $id]);
+                sql("UPDATE destino SET nome = ?, ativo = ?, idioma = ?, fuso = ?, modelo = ?, foto = ? WHERE id = ?", [$nome, $ativo, $idioma, $fuso_alvo, $modelo, $foto, $id]);
             } else {
-                sql("INSERT INTO destino (colecao_id, nome, tipo, ativo, modelo, idioma, fuso, criado) VALUES (?, ?, ?, ?, ?, ?, ?, NOW())", [colecao_atual(), $nome, $tipo, $ativo, $modelo, $idioma, $fuso_alvo]);
+                sql("INSERT INTO destino (colecao_id, nome, tipo, ativo, modelo, idioma, fuso, foto, criado) VALUES (?, ?, ?, ?, ?, ?, ?, ?, NOW())", [colecao_atual(), $nome, $tipo, $ativo, $modelo, $idioma, $fuso_alvo, $foto]);
                 $id = ultimo_id();
                 recebe_inicial("destino", $id);
             }
@@ -5732,6 +5799,22 @@ function op_destinos($acao, $d)
                             [$id, corta_texto($cn, 80), (string)$cv, ++$ordem, lista_fixa_tem("destino_campo_quando", (string)$cq) ? (string)$cq : "sempre"]);
                     }
                 }
+                // os tipos de arquivo: os que vieram mudam (envia e valor); os outros ficam como estavam
+                foreach (array_keys(WEBHOOK_TIPOS) as $fam) {
+                    if (array_key_exists($fam, (array)($d["tipo_envia"] ?? [])) || array_key_exists($fam, (array)($d["tipo_valor"] ?? []))) {
+                        $antes = $atual["webhook"]["tipos"][$fam] ?? ["envia" => true, "valor" => WEBHOOK_TIPOS[$fam]];
+                        $envia_f = array_key_exists($fam, (array)($d["tipo_envia"] ?? [])) ? (string)$d["tipo_envia"][$fam] === "1" : $antes["envia"];
+                        $valor_f = array_key_exists($fam, (array)($d["tipo_valor"] ?? [])) ? trim((string)$d["tipo_valor"][$fam]) : $antes["valor"];
+                        sql("DELETE FROM destino_webhook_tipo WHERE destino_id = ? AND familia = ?", [$id, $fam]);
+                        sql("INSERT INTO destino_webhook_tipo (destino_id, familia, envia, valor) VALUES (?, ?, ?, ?)", [$id, $fam, $envia_f ? 1 : 0, $valor_f !== "" ? $valor_f : null]);
+                    }
+                }
+                if ($pessoas !== null) {
+                    sql("DELETE FROM destino_pessoa WHERE destino_id = ?", [$id]);
+                    foreach ($pessoas as $p_id) {
+                        sql("INSERT INTO destino_pessoa (destino_id, usuario_id) VALUES (?, ?)", [$id, $p_id]);
+                    }
+                }
                 if (array_key_exists("cabecalho_nome", $d)) {
                     sql("DELETE FROM destino_webhook_cabecalho WHERE destino_id = ?", [$id]);
                     $vistos = [];
@@ -5748,7 +5831,7 @@ function op_destinos($acao, $d)
                 }
             } elseif ($tipo === "email") {
                 sql("DELETE FROM destino_email WHERE destino_id = ?", [$id]);
-                sql("INSERT INTO destino_email (destino_id, para) VALUES (?, ?)", [$id, $para]);
+                sql("INSERT INTO destino_email (destino_id, para, servidor_id) VALUES (?, ?, ?)", [$id, $para, $servidor]);
             } elseif ($tipo === "telegram") {
                 // o token vazio mantém o guardado (ele nunca volta para a tela)
                 $cifrado = $token_novo !== "" ? segredo_cifrar($token_novo) : (string)$atual["telegram"]["token_cifrado"];
@@ -5766,6 +5849,26 @@ function op_destinos($acao, $d)
         sql("DELETE FROM destino WHERE id = ?", [$id]);
         destinos(true);
         $msg = t("Destino {1} excluído.", [1 => $atual["nome"]]);
+    } elseif ($acao === "marcar" && $atual) {
+        // uma casa de Avisos › O que vai para onde: o tipo vai (envia=1) ou não (0) por este destino
+        $erros = recebe_marcar("destino", $atual, $d);
+        if (count($erros) === 0) {
+            destinos(true);
+            $msg = recebe_marcar_msg($atual["nome"], $d);
+        }
+    } elseif ($acao === "foto" && $atual) {
+        // a foto do relógio por este destino: vazio segue a opção do serviço; 1 vai; 0 não vai
+        $foto = destino_foto_valor($d["foto"] ?? "");
+        if ($foto === false) {
+            $erros[] = t("Foto: vazio (segue a opção do serviço), 1 (vai) ou 0 (não vai).");
+        } else {
+            sql("UPDATE destino SET foto = ? WHERE id = ?", [$foto, $id]);
+            destinos(true);
+            $msg = $foto === null ? t("{1}: a foto segue a opção do serviço.", [1 => $atual["nome"]])
+                : ($foto === 1 ? t("{1}: a foto do relógio vai junto.", [1 => $atual["nome"]]) : t("{1}: a foto do relógio não vai.", [1 => $atual["nome"]]));
+        }
+    } elseif (in_array($acao, ["marcar", "foto", "excluir", "testar"], true) && !$atual) {
+        $erros[] = t("Destino não encontrado.");
     } elseif ($acao === "testar" && $atual) {
         $hoje = hoje_da_colecao();
         garantir_plano($hoje);
@@ -5779,7 +5882,7 @@ function op_destinos($acao, $d)
         if ($texto === "") {
             $msg = t("Nada a enviar agora por {1}: nenhum item marcado para ele tem o que dizer.", [1 => $atual["nome"]]);
         } else {
-            [$ok, $erro] = destino_enviar($atual, $texto, $qual === "noite" ? t("Relógio de amanhã") : (defined("MSG_TITULO") ? (string)constant("MSG_TITULO") : t("Relógios")), $relogio);
+            [$ok, $erro] = destino_enviar($atual, $texto, destino_titulo($qual), $relogio);
             if ($ok) {
                 $msg = t("Enviado para {1}.", [1 => $atual["nome"]]);
             } else {
@@ -5787,7 +5890,7 @@ function op_destinos($acao, $d)
             }
         }
     } else {
-        $erros[] = t("Ação desconhecida: use salvar, excluir ou testar.");
+        $erros[] = t("Ação desconhecida: use salvar, excluir, testar, marcar ou foto.");
     }
     return resultado($erros, $msg, ["id" => $id]);
 }
@@ -5799,6 +5902,7 @@ function op_destinos($acao, $d)
 //     calendario_id e chave_json (o conteúdo da chave da conta de serviço, ou o caminho dela no servidor; vazio mantém); o
 //     CalDAV: url (o endereço do calendário), usuario e senha (vazia mantém; no iCloud, uma senha de app); o Outlook:
 //     calendario_id (vazio: o principal); e o que recebe: envia[] e modelo_<tipo>). Agenda nova recebe o que o modelo.json diz
+//   marcar (id, tipo, envia: uma casa de O que vai para onde),
 //   excluir (id), sincronizar (id), teste_criar (id: um evento daqui a 10 minutos), teste_remover (id), novo_link (id: o
 //   link ICS muda; o de antes para de funcionar), outlook_conectar (id: devolve o endereço da página da Microsoft)
 // ---------------------------------------------------------------------------------------------------------------------
@@ -5899,6 +6003,13 @@ function op_agendas($acao, $d)
         sql("DELETE FROM agenda WHERE id = ?", [$id]);
         agendas(true);
         $msg = t("Agenda {1} excluída.", [1 => $atual["nome"]]);
+    } elseif ($acao === "marcar" && $atual) {
+        // uma casa de Avisos › O que vai para onde: o tipo vai (envia=1) ou não (0) para esta agenda
+        $erros = recebe_marcar("agenda", $atual, $d);
+        if (count($erros) === 0) {
+            agendas(true);
+            $msg = recebe_marcar_msg($atual["nome"], $d);
+        }
     } elseif ($acao === "sincronizar" && $atual) {
         $r = agenda_sincronizar($atual, $hoje);
         if ($r["mensagem"] !== "") {
@@ -5957,7 +6068,7 @@ function op_agendas($acao, $d)
             $extra = ["url" => outlook_autorizar_url($id)];
         }
     } else {
-        $erros[] = t("Ação desconhecida: use salvar, excluir, sincronizar, teste_criar, teste_remover, novo_link ou outlook_conectar.");
+        $erros[] = t("Ação desconhecida: use salvar, marcar, excluir, sincronizar, teste_criar, teste_remover, novo_link ou outlook_conectar.");
     }
     return resultado($erros, $msg, array_merge(["id" => $id], $extra));
 }

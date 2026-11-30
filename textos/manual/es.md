@@ -1,4 +1,4 @@
-<!-- origem: a11a9983e25c3300ff5ed261620a71ae8304a9d3 -->
+<!-- origem: d0e61cb278f2dcdf59c615c817cd07188a7e5d44 -->
 
 ## La idea central: el sistema no sabe nada de relojes {#a-ideia-central-o-sistema-não-sabe-nada-de-relógios}
 
@@ -1558,7 +1558,7 @@ Las opciones **de la colección** (cada colección tiene las suyas) están en tr
 
 **Las opciones en tres niveles.** Cada opción de la colección que no es de todo el sistema (los horarios, los límites, el gasto de la batería, la rotación, la semana y la escala, los avisos, la foto del reloj en los mensajes, las pantallas: 45 en total) sigue la jerarquía **sistema → usuario → colección**: el **master** elige el valor predeterminado del sistema (en la pestaña **Sistema** de cada página), cada **dueño** elige el de sus colecciones (en la pestaña **Mis colecciones**) y cada **colección** puede elegir el suyo. Prevalece el más específico; el de arriba es solo un valor predeterminado, nunca un bloqueo. Un campo vacío **hereda** (la etiqueta dice de dónde viene el valor actual: del usuario, del sistema o el de fábrica); en las listas, la primera opción es **Heredar (…)**; en los campos de hora y de número, el botón **Heredar** vacía el campo. Vale también para los miembros y para el cron, que siguen al dueño de la colección. Una colección nueva nace heredando todo; las que ya existían siguen con el valor que tenían, y la migración v58 pasa a vacío los que eran iguales al valor de fábrica (la v67 trae la rotación activada y el reloj de ayer a la misma jerarquía). Cambiar un valor predeterminado rehace lo que depende de él en cada colección que hereda (el "cierra a las" de la muñeca y del sol, el fin de la escala inteligente, la hora en que volvió la rotación); un horario de uso que dejaría alguna colección con el fin antes del inicio se rechaza y nada cambia. Por la API: `config/salvar` con la clave de la opción (la colección), `dono[<chave>]` (el dueño; o `conta/alterar` con `opcoes[<chave>]`) y `padroes[<chave>]` (el sistema, solo el master); `recurso=opcoes&grupo=<grupo>` trae las opciones de un tema (`rotina`, `limites`, `telas`, `rodizio` o `avisos`) con la elección de cada nivel, lo que hereda y de dónde, y `recurso=config` trae las de la Configuración. Los tres niveles pueden ir en el mismo `config/salvar`, todo en una sola transacción: antes de guardar, el sistema calcula lo que pasaría a valer en cada colección afectada (todas, en el valor del sistema; las del dueño, en el del dueño), y si alguna quedara inválida se rechaza la solicitud entera, sin cambiar nada (ni la hora en que volvió la rotación). Un campo que la solicitud no acepta se rechaza junto con la solicitud entera, y el error indica el formato correcto: `opcoes[<chave>]` es solo de `conta/alterar`; `dono[<chave>]`, `padroes[<chave>]` y `parametros[<chave>]` son solo de `config/salvar`. Los formatos anteriores siguen valiendo: `rodizio_ativo` y `recupera_ontem` sueltos en `conta/alterar` (como `opcoes[...]`) y `parametros[rodizio_ativo]` y `parametros[recupera_ontem]` en el `config/salvar` del master (como `padroes[...]`). Las opciones son de seis tipos: `hora` (HH:MM), `sim_nao` (`1` activado, `0` desactivado), `inteiro`, `decimal`, `enum` (uno de los valores) y `lista` (varios de los valores, separados por comas, en el orden en que valen; `colunas_hoje` es una lista); en la lectura, cada opción trae también el texto de lo que vale (`efetivo_texto`: el `0` del sí/no es **Desactivado**) y, en el sí/no, el booleano `ligado`. El `recurso=config` trae, como antes de la v67, la lista entera de las opciones en cada nivel (`opcoes`, `dono.opcoes` y `sistema.padroes`, con los permisos de siempre), también las de la rotación y de los avisos, y los `grupos` de todas ellas, con el nombre traducido: quien recorre los grupos y muestra las opciones de cada uno (como el cliente de la v66) las ve todas, cada una una vez. El `grupos_pagina` dice los grupos que muestra la página (en la Configuración, rotina, limites y telas): las de la rotación y de los avisos siguen en sus propias páginas. El `recupera_ontem.origem` del `recurso=config` es `colecao`, `usuario` o `sistema` (sin elección en ningún nivel, `sistema`).
 
-**Un nivel por vez.** Cada una de las tres páginas muestra un nivel por vez, con las pestañas de arriba: **Esta colección** (lo que vale en esta colección), **Mis colecciones** (solo el dueño de la colección abierta: su valor predeterminado para las colecciones de las que es dueño) y **Sistema** (solo el master: el valor predeterminado del sistema). Así cada opción aparece una sola vez en la pantalla, y no la de la colección, la del dueño y la del sistema una debajo de otra. Cambiar de pestaña no pierde lo que escribió, y el botón de guardar graba todos los niveles a la vez. Quien no es dueño ni master ve solo la colección, sin pestañas. En el menú, **Configuración › Mis colecciones** abre directamente la pestaña del dueño. En **Mi cuenta** queda solo lo que es de la persona (el correo, el idioma, la zona horaria, la contraseña, su propio servidor de correo), con el camino a la pestaña **Mis colecciones** de cada página.
+**Un nivel por vez.** Cada una de las tres páginas muestra un nivel por vez, con las pestañas de arriba: **Esta colección** (lo que vale en esta colección), **Mis colecciones** (solo el dueño de la colección abierta: su valor predeterminado para las colecciones de las que es dueño) y **Sistema** (solo el master: el valor predeterminado del sistema). Así cada opción aparece una sola vez en la pantalla, y no la de la colección, la del dueño y la del sistema una debajo de otra. Cambiar de pestaña no pierde lo que escribió, y el botón de guardar graba todos los niveles a la vez. Quien no es dueño ni master ve solo la colección, sin pestañas. En el menú, **Configuración › Mis colecciones** abre directamente la pestaña del dueño. En **Mi cuenta** queda solo lo que es de la persona (el correo, el Telegram, el idioma, la zona horaria, la contraseña, el resumen de los servidores de correo), con el camino a la pestaña **Mis colecciones** de cada página.
 
 Quedan fuera, a propósito: lo que es de todo el sistema por naturaleza (la fuerza de la contraseña, la dirección del sistema, las rondas del cron y los parámetros de operación, en la página **Sistema**), el idioma y la zona horaria (siguen a la persona que mira: su elección, después la de la colección, después la del sistema) y lo que solo puede quedar en el `config.php` (la base, las claves, las carpetas y el correo).
 
@@ -1635,16 +1635,24 @@ Arriba en la página **Avisos**, el cuadro **Ajustes de los avisos** trae las op
 
 Todo lo que el sistema recuerda está junto en la página **Avisos** (en el menú), en tres partes: los **avisos de los relojes** (los que
 calcula solo con los datos de cada uno: dar cuerda, cargar, cambiar la pila...), los **recordatorios** (los eventos
-personalizados, abajo) y **Adónde van**, el resumen de los destinos y los calendarios, que tienen páginas propias:
+personalizados, abajo) y **Adónde van**, el resumen de los destinos y los calendarios. Se configuran en **Avisos › Adónde van**,
+cuatro pestañas en una sola barra (cada una es una página, y la actual queda marcada):
+
+| Pestaña | Qué tiene |
+|---|---|
+| **Destinos** (`destinos.php`) | los destinos de los mensajes de la colección, cuantos quiera: webhooks, correos, Web Push y Telegram |
+| **Calendarios** (`agendas.php`) | los calendarios: Google, CalDAV, Outlook y el enlace ICS, cuantos quiera |
+| **Servidores de correo** (`servidores_email.php`) | sus servidores de correo (Gmail, Outlook, el del proveedor), cuantos quiera, uno de ellos el **predeterminado** |
+| **Qué va adónde** (`para_onde.php`) | la tabla de los tipos de mensaje (filas) por los destinos y calendarios (columnas): un clic en cada casilla manda o quita ese tipo de ahí; la última fila elige la foto de cada destino |
 
 - **Destinos** (`destinos.php`): adónde van los mensajes de la colección, cada uno con su idioma y su huso horario (de las horas en el texto). Cada destino es un **webhook** (una petición HTTP:
-  n8n, Home Assistant, cualquier puente), un **correo** (por el servidor de correo del dueño de la colección, en Mi cuenta, si no por el del `config.php`), el **Web Push**
+  n8n, Home Assistant, cualquier puente), un **correo** (por un servidor de correo del dueño de la colección, el que el destino elige en **Sale por el servidor**; vacío, su predeterminado; sin ninguno, el del `config.php`), el **Web Push**
   (las notificaciones en el móvil y en el navegador de alguien que ve la colección) o el **Telegram** (el bot y el chat: manda el texto por el bot y, con la foto activada, la foto del reloj junto). Cada uno tiene el nombre, **Activo**, el
-  **idioma**, el **mensaje por defecto** (con los marcadores `{acao}`, `{relogio}`, `{motivo}`, `{carga}`, `{ate}`,
+  **idioma**, la **Foto del reloj** (sigue la opción del servicio, o **Va** y **No va** solo en él), el **mensaje por defecto** (con los marcadores `{acao}`, `{relogio}`, `{motivo}`, `{carga}`, `{ate}`,
   `{link}`...; el botón **Insertar marcador** los muestra todos) y **Lo que recibe**: cada tipo de aviso (el reloj del día, la
   víspera, cada aviso de las definiciones y cada evento personalizado), con **Personalizar**, que abre el texto propio de ese
   aviso en ese destino. **Enviar una prueba**, **Enviar el de la mañana ahora** y **Enviar el de la noche ahora** prueban en el
-  momento, y **Cómo sale hoy** muestra el texto de cada horario (y, con la foto activada, de qué reloj va).
+  momento, y **Cómo sale hoy** muestra el texto de cada horario (y, con la foto activada, de qué reloj va; en el webhook, la **Vista previa del pedido**, abajo).
 - **Calendarios** (`agendas.php`): **Google Calendar**, un **CalDAV** (Nextcloud, **iCloud**, Fastmail), **Outlook**
   (Microsoft 365, Outlook.com) o un **enlace ICS** (una dirección para suscribirse en cualquier app de calendario, incluso en
   Google y Outlook). Cada uno tiene el nombre, **Activo**, **Eventos hasta cuántos días adelante** (30 en uno nuevo), el
@@ -1652,17 +1660,53 @@ personalizados, abajo) y **Adónde van**, el resumen de los destinos y los calen
   **Sincronizar ahora**, **Crear evento de prueba** (dentro de 10 minutos) y **Quitar evento de prueba**; debajo, **Lo que
   tiene que estar en él ahora**. El sistema crea, actualiza y borra solo los eventos que él mismo creó; los que ya pasaron se
   quedan, como historial.
+- **Servidores de correo** (`servidores_email.php`): cada servidor tiene el nombre (como Mi Gmail), **Predeterminado**, el
+  servidor SMTP, el puerto, la seguridad, el usuario, la contraseña y el remitente, con **Probar la conexión (sin mandar nada)** y
+  **Mandar un correo de prueba**. El predeterminado lleva sus invitaciones, las solicitudes de acceso, el **Olvidé la
+  contraseña** y los destinos de correo que no eligen otro; el primero que registra ya es el predeterminado, y eliminado el
+  predeterminado, el primero de los otros (por nombre) pasa a serlo. Eliminado un servidor, los destinos que salían por él
+  vuelven al predeterminado. Los servidores son **de cada persona** (los destinos de correo de una colección eligen entre los
+  de su dueño). Quien tenía el servidor propio de antes (uno solo, en Mi cuenta) lo encuentra como **Mi servidor**, el
+  predeterminado.
+- **Qué va adónde** (`para_onde.php`): una sola tabla, con el reloj del día, la víspera, cada aviso y cada evento en las
+  filas y cada destino y calendario en las columnas. La casilla con ✓ va; con —, no; el clic guarda lo contrario en el momento
+  (el texto de cada uno, el modelo propio, queda como estaba). La última fila, **Foto del reloj**, tiene en cada destino la
+  lista **Sigue el servicio**, **Va** y **No va**.
 
-Las contraseñas, las claves y los tokens de los calendarios, el token del bot de Telegram y las cabeceras de los webhooks
-quedan **cifrados en la base de datos** y nunca vuelven a la pantalla. Cómo configurar cada servicio en el servidor: vea
-[Destinos y calendarios en el servidor](#destinos-e-agendas-no-servidor).
+#### El webhook: A quién, el {telegram} y los tipos de archivo {#o-webhook-para-quem-o-telegram-e-os-tipos-de-arquivo}
 
+| En el webhook | Qué hace |
+|---|---|
+| **A quién** | las personas que ven la colección, cada una con su casilla: sale **un pedido para cada persona marcada**, con su `{telegram}`. Ninguna marcada: va al dueño de la colección. La tabla muestra quién tiene el Telegram registrado. |
+| `{telegram}` | el **Telegram de la persona**, el campo **Telegram** de **Mi cuenta**: el @ del usuario (como `@maria_silva`) o el número de la conversación (como `123456789`). Quien no lo tiene queda fuera del envío, y el error del envío dice quién fue. |
+| **Tipos de archivo** | una fila por tipo (**Imagen**, **Documento**, **Vídeo**, **Audio**): **Envía** (si el archivo de ese tipo va) y el valor del `{arquivo_tipo}` (lo que espera su puente, como `foto` o `documento`; vacío: el de fábrica, `foto`, `documento`, `video`, `audio`). Hoy va solo la foto del reloj (una imagen); los otros quedan listos para los próximos archivos. |
+| `{arquivo_tipo}` | el valor del tipo del archivo que va adjunto; sin archivo, vacío. |
+| **Vista previa del pedido** | en **Cómo sale hoy**, plegada: para cada persona, el método, la dirección y los campos ya sustituidos (con el `{telegram}` y el `{mensagem}` de verdad), el archivo (el nombre, el tipo y el tamaño) y los nombres de las cabeceras (el valor nunca aparece); la persona sin Telegram aparece con el motivo. La arma la API. |
+
+Las anclas `{titulo}`, `{mensagem}`, `{imagem}`, `{telegram}` y `{arquivo_tipo}` valen en los campos, en el cuerpo JSON y en la
+dirección (en la URL, ya codificadas). Un ejemplo, el puente de alertas de Telegram (un `alerta.php` que recibe multipart):
+
+| Campo | Valor | Cuándo va |
+|---|---|---|
+| `destinatario` | `{telegram}` | siempre |
+| `mensagem` | `{mensagem}` | solo sin el archivo |
+| `conteudo` | `{mensagem}` | solo con el archivo |
+| `tipo_anexo` | `{arquivo_tipo}` | solo con el archivo |
+
+Con el **Campo del archivo** `anexo`, la Imagen con el valor `foto` y Maria y João en **A quién**, salen dos pedidos: el de
+Maria con `destinatario=@maria_silva`, `conteudo` (el texto), `tipo_anexo=foto` y la foto en `anexo`; el de João, igual, con su
+Telegram.
+
+Las contraseñas, las claves y los tokens de los calendarios, el token del bot de Telegram, las contraseñas de los servidores de
+correo y las cabeceras de los webhooks quedan **cifrados en la base** y nunca vuelven a la pantalla. Cómo configurar cada servicio en el servidor: vea [Destinos y calendarios en el
+servidor](#destinos-e-agendas-no-servidor).
 #### La foto del reloj en los mensajes {#a-foto-do-relógio-nas-mensagens}
 
 Cada mensaje puede llevar la **foto de su reloj**: el del día, por la mañana; el de mañana, por la noche; el del aviso, en el
 momento (el reloj del primer elemento que recibe el destino, si tiene foto). Se activa **por servicio**, en los **Ajustes de
 los avisos** (página **Avisos**), en los tres niveles de siempre (**Esta colección**, **Mis colecciones** y **Sistema**):
-`imagem_telegram`, `imagem_email`, `imagem_push` e `imagem_webhook`, todas desactivadas de fábrica.
+`imagem_telegram`, `imagem_email`, `imagem_push` e `imagem_webhook`, todas desactivadas de fábrica. Cada destino puede además
+elegir solo para él (**Foto del reloj**: **Va** o **No va**), por encima de la opción del servicio.
 
 | Servicio | Cómo va la foto |
 |---|---|
@@ -1674,7 +1718,7 @@ los avisos** (página **Avisos**), en los tres niveles de siempre (**Esta colecc
 El Web Push y el webhook llevan un **enlace**, no la foto: una dirección pública y firmada (`api.php?recurso=imagem&...`) que
 abre sin login, vale **7 días** y muestra solo esa foto. Necesita la dirección del sistema (**Sistema › Dirección del
 sistema**); sin ella, el cron no tiene cómo armar el enlace, y el mensaje sale sin la foto. En la página **Destinos**, cada
-destino dice si la foto va junto, y **Cómo sale hoy** muestra de qué reloj.
+destino dice si la foto va junto (y si es su elección o la del servicio), y **Cómo sale hoy** muestra de qué reloj.
 
 **Recordatorios** (los eventos personalizados, en la página **Avisos**): recordatorios suyos (limpiar las correas, revisar la colección), con nombre,
 cuándo se disparan (una vez, todos los días, en días de la semana, en un día del mes o cada N días), la hora y, si quiere, un
@@ -1870,8 +1914,10 @@ solo la **Ayuda** y el **Pasaporte**, que son hojas de lectura, quedan en una co
 | **Historial** (`historico.php`) | La línea de tiempo de un reloj: en uso por la rotación, en uso fuera del plan (en la muñeca sin ser el reloj del día), en el winder, al sol, en reposo, y cada cuerda, carga y cambio de pila. Muestra cuánto tiempo y qué porcentaje pasó en cada estado, con filtro de período y de estado. |
 | **Avisos** (`avisos.php`) | Todo lo que el sistema recuerda, en un solo lugar: el cuadro **Ajustes de los avisos** (el Arrinconado y la inspección, en las pestañas de nivel), los **avisos de los relojes** (la definición: la fórmula de la fecha, la antelación, el texto, el registro que lo resuelve, *en el acto*...), los **recordatorios** (los eventos personalizados, con hora y repetición) y **Adónde van** (los destinos de los mensajes y los calendarios, con los enlaces a sus páginas). Vea [Mensajes y calendarios](#mensagens-e-agendas). |
 | **Configuración** (`configuracao.php`) | Las opciones de la colección (la rutina del día, los límites y los cálculos, las pantallas, el idioma), en las pestañas **Esta colección**, **Mis colecciones** (el dueño) y **Sistema** (el master), el resumen de los avisos, los recordatorios y los mensajes (con el camino a la página **Avisos**) y el botón que aplica las migraciones de la base. Vea [La Configuración, opción por opción](#a-configuração-opção-por-opção). |
-| **Destinos** (`destinos.php`, abierta desde la página Avisos) | Adónde van los mensajes de la colección: cada webhook, correo, Web Push o Telegram, con el mensaje, el idioma, lo que recibe, las pruebas y cómo sale hoy. Vea [Mensajes y calendarios](#mensagens-e-agendas). |
-| **Calendarios** (`agendas.php`, abierta desde la página Avisos) | Los calendarios de la colección (Google, CalDAV, Outlook, enlace ICS), con la plantilla del evento, lo que recibe, la sincronización, el evento de prueba y lo que tiene que estar en él ahora. |
+| **Destinos** (`destinos.php`, pestaña de **Avisos › Adónde van**) | Adónde van los mensajes de la colección: cada webhook (con **A quién**, los **Tipos de archivo** y la **Vista previa del pedido**), correo (con el servidor por el que sale), Web Push o Telegram, con el mensaje, el idioma, la foto del reloj, lo que recibe, las pruebas y cómo sale hoy. Vea [Mensajes y calendarios](#mensagens-e-agendas). |
+| **Calendarios** (`agendas.php`, pestaña de **Avisos › Adónde van**) | Los calendarios de la colección (Google, CalDAV, Outlook, enlace ICS), con la plantilla del evento, lo que recibe, la sincronización, el evento de prueba y lo que tiene que estar en él ahora. |
+| **Servidores de correo** (`servidores_email.php`, pestaña de **Avisos › Adónde van**) | Sus servidores de correo, cuantos quiera, uno de ellos el predeterminado, cada uno con la prueba de la conexión y el correo de prueba. |
+| **Qué va adónde** (`para_onde.php`, pestaña de **Avisos › Adónde van**) | La tabla de los tipos de mensaje por los destinos y calendarios, un clic en cada casilla, y la foto del reloj de cada destino. |
 | **Modos de rotación** (`modos.php`, menú **Rotación**) | Los modos de rotación: la tabla (el modo activo marcado, el tipo, el criterio, las semanas y de dónde elige) con **Editar**, **Activar** y **Eliminar**, y el formulario de un modo, con la pantalla de su tipo: el nombre y el tipo; de dónde elegir (por tramo o por día de la semana), el período de la escala o el guion escrito a mano con **Probar en todos los relojes**; las semanas adelante (con la lista de las semanas); el criterio de elección y el ciclo; y, en los tipos listos, el guion generado (solo lectura, con **copiar este guion** a un Personalizado). Vea [Los modos de rotación](#os-modos-de-rodízio). |
 | **Simulador** (`simulador.php`, menú **Rotación**) | Compara escenarios (un modo con la forma, el ciclo, las semanas, los días de la escala, la garantía y los relojes del sorteo que usted quiera) en el mismo período, sin guardar nada: la comparación con el mejor de cada medida, los días lado a lado y cada reloj. **Aplicar este** guarda el elegido igual al simulado. Vea [El simulador](#o-simulador). |
 | **Ajustes de la rotación** (`rodizio.php`, menú **Rotación**) | Las opciones de la rotación (la rotación activada, el reloj de ayer, el descanso, el cambio el mismo día, la semana y la escala, el sorteo y la garantía), en las mismas tres pestañas de la Configuración. Vea [Ajustes de la rotación](#ajustes-do-rodízio). |

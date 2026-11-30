@@ -132,6 +132,9 @@ for b in "${BANCOS[@]}"; do
   RE=$(curl -s -H "$TOKEN" -d recurso=relogio -d acao=salvar -d id=0 --data-urlencode "nome=Emprestado de antes" -d no_id=0 -d posse=emprestado "$A" | json id)
   SRV_ANTES=$(curl -s -H "$TOKEN" "$A?recurso=servicos&relogio=$R" | php -r 'echo count(json_decode(stream_get_contents(STDIN), true)["servicos"] ?? []);')
   LANC_ANTES=$(curl -s -H "$TOKEN" "$A?recurso=historico&relogio=$R" | json total)
+  # o servidor de e-mail próprio pela versão anterior (um só, o usuario_smtp): a v72 o copia como o primeiro servidor, o padrão
+  SMTP_ANTES=$(curl -s -H "$TOKEN" -d recurso=conta -d acao=smtp_salvar -d proprio=1 -d host=smtp.antes.invalid -d porta=2525 -d seguranca=tls \
+    -d usuario=antes@exemplo.com -d senha=senha-de-antes "$A" | json ok)
   descer
   # a versão de agora: as pendentes, aplicar e conferir
   export RELOGIOS_CONFIG="$RAIZ/testes/config.teste.php"
@@ -185,6 +188,15 @@ for b in "${BANCOS[@]}"; do
     [ "$(curl -s -H "$TOKEN" -d recurso=relogio -d acao=salvar -d id="$RE" -d posse=colecao "$A" | json ok)" != "true" ] && erros+=("o emprestado de antes não voltou para a coleção depois da v64")
     [ "$(curl -s -H "$TOKEN" "$A?recurso=saidas&relogio=$RE" | json saidas.0.aberta)" != "false" ] && erros+=("a saída do emprestado de antes não fechou na volta")
     [ "$(curl -s -H "$TOKEN" "$A?recurso=saidas&relogio=$RV" | json saidas.0.valor)" != "800" ] && erros+=("o valor recebido do vendido de antes não ficou gravado")
+  fi
+  # a v72 aplicada agora: o servidor de e-mail de antes virou o primeiro (Meu servidor, o padrão), com a senha, e a tabela velha saiu
+  if case ", $PEND," in *", v72,"*) true ;; *) false ;; esac; then
+    [ "$SMTP_ANTES" != "true" ] && erros+=("a versão anterior não gravou o servidor de e-mail próprio")
+    SV=$(curl -s -H "$TOKEN" "$A?recurso=conta" | php -r '$j = json_decode(stream_get_contents(STDIN), true); $s = $j["servidores_email"] ?? [];
+      echo count($s), "|", implode(",", array_map(function ($x) { return $x["nome"] . ":" . $x["host"] . ":" . $x["porta"] . ":" . ($x["padrao"] ? "padrao" : "-") . ":" . ($x["senha_definida"] ? "senha" : "-") . ":" . $x["remetente"]; }, $s));')
+    [ "$SV" != "1|Meu servidor:smtp.antes.invalid:2525:padrao:senha:antes@exemplo.com" ] && erros+=("a v72 não copiou o servidor de e-mail de antes: $SV")
+    [ "$(curl -s -H "$TOKEN" -d recurso=sql -d acao=executar --data-urlencode "comando=SELECT COUNT(*) FROM usuario_smtp" "$A" | json ok)" = "true" ] \
+      && erros+=("a tabela usuario_smtp continuou depois da v72")
   fi
   [ "$(echo "$FICHA" | json relogio.acessorios.0.nome)" != "Pulseira de antes" ] && erros+=("o acessório de antes sumiu")
   [ "$(curl -s -H "$TOKEN" "$A?recurso=historico&relogio=$R" | json total)" != "$LANC_ANTES" ] && erros+=("o histórico mudou de tamanho")

@@ -1,4 +1,4 @@
-<!-- origem: 828c8b5e50d3e4faa9848658de4821969a345e44 -->
+<!-- origem: 9cef283e1a904417b7e5f44e3a7fc7ce1043c20d -->
 <!-- parte 1 -->
 # ⌚ Relojoeiro — Relógios 2
 
@@ -148,7 +148,7 @@ curl -u upyogkarta:password -G "http://server/relojoeiro/api.php" -d recurso=cal
 | `autonomia` | हर घड़ी कितनी चलती है, सेकंड में, बाहरी सिस्टमों के लिए छोटा किया हुआ (`relogio=` एक id या कई; इसके बिना, सभी) |
 | `historico` | एक घड़ी की समयरेखा, हर स्थिति के समय के साथ। `relogio=` (एक id या कई; `relogio_id` भी चलता है; इसके बिना, सभी), `de=` और `ate=` (तारीख़, या तारीख़ और समय: अवधि को काटने वाला हिस्सा आता है), `estado=` (`rodizio`, `pulso`, `repouso`, `marca` या कोई सत्र प्रकार जैसे `winder` और `sol`; एक या कई; `linha_estado` भी चलता है), `ordem=` (`desc`, डिफ़ॉल्ट, या `asc`), `limite=` (डिफ़ॉल्ट 100, अधिकतम 1000) और `pagina=` |
 | `criterios` | मानदंडों के सेट और गणना के साथ हर घड़ी के अंक |
-| `eventos`, `destinos`, `agendas` | कस्टम इवेंट; संदेशों के गंतव्य, हर एक क्या पाता है और आज के पूर्वावलोकन सहित; कैलेंडर, हर एक में क्या होना चाहिए उसके साथ |
+| `eventos`, `destinos`, `agendas`, `para_onde` | कस्टम इवेंट; संदेशों के गंतव्य, हर एक क्या पाता है और आज के पूर्वावलोकन सहित (webhook में, अनुरोध का पूर्वावलोकन), मालिक के ई-मेल सर्वर और संग्रह देखने वाले; कैलेंडर, हर एक में क्या होना चाहिए उसके साथ; क्या कहाँ जाता है (गंतव्यों और कैलेंडरों के अनुसार संदेश प्रकार, और हर गंतव्य की फ़ोटो) |
 | `ics` | ICS लिंक प्रकार के कैलेंडर का कैलेंडर (बिना लॉगिन, लिंक की कुंजी से) |
 | `config`, `cron` | संग्रह की सेटिंग्स (गंतव्यों और कैलेंडरों के सारांश और cron की स्थिति के साथ: कभी नहीं चला, रुका हुआ या चल रहा); cron के रन, अवधि के सारांश के साथ। `cron` में: `de=` और `ate=` (तारीख़, या तारीख़ और समय), `situacao=` (`atividade`, डिफ़ॉल्ट; `erro`, `nada` या `todas`), `busca=` (लॉग में पाठ), `limite=` (डिफ़ॉल्ट 100, अधिकतम 1000) और `pagina=`; हर एक आगे `cron_` के साथ भी मान्य है (`cron_de`...) |
 | `opcoes` | एक विषय के संग्रह के विकल्प (`grupo=`: `rotina`, `limites`, `telas`, `rodizio` या `avisos`; एक या अधिक, अल्पविराम से अलग) तीनों स्तरों में: संग्रह, मालिक का डिफ़ॉल्ट और सिस्टम का (हर स्तर `pode_mudar` के साथ), और हर विकल्प में चुनाव, क्या लागू है और कहाँ से आता है। रोटेशन की सेटिंग्स और अलर्ट पेज यही पढ़ते हैं |
@@ -175,7 +175,7 @@ curl -u upyogkarta:password -G "http://server/relojoeiro/api.php" -d recurso=cal
 | `sql` | केवल master: डेटाबेस, API से SQL अभी क्या स्वीकार करता है, तालिकाएँ और आख़िरी निष्पादनों का रजिस्टर (`limite`); `tabela=`: उसके कॉलम |
 | `documento` | एक दस्तावेज़ की फ़ाइल (`id=<id>`): दिखाने के लिए (छवि, वीडियो, ऑडियो, PDF, टेक्स्ट) या डाउनलोड के लिए (बाक़ी, या `baixar=1` के साथ); `mini=1` फ़ोटो का थंबनेल है। टुकड़ों (Range) में देता है, ताकि वीडियो आगे बढ़ सके |
 | `usuarios`, `migracoes` | master: खातों का पैनल, हर खाता उसके पास जो है और पासवर्ड के हैश के साथ (उसी पासवर्ड के साथ माइग्रेट करने के लिए: देखें [उपयोगकर्ता और पासवर्ड](#os-usuários-e-as-senhas)); बाकी, केवल अपना खाता; लागू करने को बचे माइग्रेशन |
-| `conta`, `colecoes`, `aprovacoes` | मेरा खाता (संग्रह, वृक्ष, अनुरोध, टोकन, याद रखे डिवाइस, Web Push के उपकरण, अपना ई-मेल सर्वर; `parte=menu`: केवल मेनू वाला हिस्सा); संग्रह और वृक्ष; स्वीकृतियाँ पृष्ठ |
+| `conta`, `colecoes`, `aprovacoes` | मेरा खाता (संग्रह, वृक्ष, अनुरोध, टोकन, याद रखे डिवाइस, Web Push के उपकरण, ई-मेल सर्वर; `parte=menu`: केवल मेनू वाला हिस्सा); संग्रह और वृक्ष; स्वीकृतियाँ पृष्ठ |
 | `manifest`, `sw` | फ़ोन पर ऐप, बिना लॉगिन: मैनिफ़ेस्ट (JSON; याद रखे डिवाइस की कुकी के साथ, `start_url` पहले से प्रवेश करता है) और *service worker* (JavaScript)। देखें [फ़ोन पर ऐप](#o-aplicativo-no-celular) |
 | `cadastro` | खुला पंजीकरण, बिना लॉगिन: खुला है या नहीं और निमंत्रण (`convite=<token>`); खातों या संग्रहों की कोई सूची नहीं (पहुँच का अनुरोध स्वामी के दिए कोड से होता है) |
 | `instalacao` | इंस्टॉलेशन की स्थिति: डेटाबेस, क्या वह ख़ाली है, इंस्टॉल और अद्यतन है, कितने उपयोगकर्ता और अगला क़दम। ख़ाली डेटाबेस पर भी, टोकन से, जवाब देता है |
@@ -218,10 +218,10 @@ curl -u upyogkarta:password -G "http://server/relojoeiro/api.php" -d recurso=cal
 | `formulas` | `nova`, `alterar`, `excluir` |
 | `criterios` | `conjunto_criar`, `conjunto_excluir`, `param_novo`, `param_excluir`, `param_pesos`, `sub_novo`, `sub_excluir`, `sub_medida`, `sub_mover`, `sub_pesos`, `faixas`, `ordem`, `restaurar` |
 | `config` | `salvar` (`<chave>`: संग्रह; मालिक `dono[<chave>]` भी: अपने संग्रहों का डिफ़ॉल्ट; master `padroes[<chave>]` भी: सिस्टम का डिफ़ॉल्ट, और `parametros[<chave>]`: सिस्टम के संचालन पैरामीटर; सब एक ट्रांज़ैक्शन में, और जो फ़ील्ड इस अनुरोध का नहीं है वह पूरे अनुरोध को अस्वीकार करता है), `evento_salvar`, `evento_excluir` |
-| `destinos` | `salvar` (webhook, ई-मेल या Web Push, वह जो पाता है उसके साथ), `testar` (`qual=`: पाठ, सुबह या रात), `excluir` |
-| `agendas` | `salvar` (Google, CalDAV, Outlook या ICS), `sincronizar`, `teste_criar`, `teste_remover`, `novo_link` (ICS), `outlook_conectar`, `excluir` |
+| `destinos` | `salvar` (webhook, ई-मेल, Web Push या Telegram, वह जो पाता है और `foto` के साथ; webhook `pessoa_id[]`, `tipo_envia[<tipo>]` और `tipo_valor[<tipo>]` के साथ; ई-मेल `servidor_id` के साथ), `testar` (`qual=`: पाठ, सुबह या रात), `marcar` (`tipo`, `envia`: क्या कहाँ जाता है का एक खाना), `foto`, `excluir` |
+| `agendas` | `salvar` (Google, CalDAV, Outlook या ICS), `marcar`, `sincronizar`, `teste_criar`, `teste_remover`, `novo_link` (ICS), `outlook_conectar`, `excluir` |
 | `usuarios` | `salvar` (`senha` के साथ, या किसी दूसरे सिस्टम के `senha_hash` के साथ; पहला उपयोगकर्ता, टोकन से, master है) और, केवल master: `alterar`, `oficializar`, `prorrogar`, `voltar_demo`, `bloquear`, `transferir`, `dar_acesso`, `excluir` |
-| `conta` | `alterar` (ई-मेल, भाषा, `nivel`: इंटरफ़ेस का मोड, पासवर्ड, `opcoes[<chave>]`: उन संग्रहों का डिफ़ॉल्ट जिनका वह मालिक है; सब एक ट्रांज़ैक्शन में, और जो फ़ील्ड इस अनुरोध का नहीं है वह पूरे अनुरोध को अस्वीकार करता है), `token_criar`, `token_revogar`, `aparelho_lembrar` (फ़ोन पर ऐप: इस डिवाइस की कुंजी एक कुकी में, जो बिना पासवर्ड प्रवेश करती है), `aparelho_esquecer`, `push_inscrever`, `push_cancelar`, `push_testar`, `smtp_salvar` (अपना ई-मेल सर्वर; `proprio=0` सिस्टम वाले पर लौटाता है), `smtp_testar`, `excluir`; केवल master: `email_testar`, `vapid_gerar` |
+| `conta` | `alterar` (ई-मेल, भाषा, `nivel`: इंटरफ़ेस का मोड, पासवर्ड, `opcoes[<chave>]`: उन संग्रहों का डिफ़ॉल्ट जिनका वह मालिक है; सब एक ट्रांज़ैक्शन में, और जो फ़ील्ड इस अनुरोध का नहीं है वह पूरे अनुरोध को अस्वीकार करता है), `token_criar`, `token_revogar`, `aparelho_lembrar` (फ़ोन पर ऐप: इस डिवाइस की कुंजी एक कुकी में, जो बिना पासवर्ड प्रवेश करती है), `aparelho_esquecer`, `push_inscrever`, `push_cancelar`, `push_testar`, `smtp_salvar` (डिफ़ॉल्ट ई-मेल सर्वर; `proprio=0` उसे हटाता है), `smtp_testar`, `servidor_salvar`, `servidor_excluir` और `servidor_testar` (ई-मेल सर्वर, कई, एक डिफ़ॉल्ट), `excluir`; केवल master: `email_testar`, `vapid_gerar` |
 | `colecoes` | `criar`, `renomear`, `excluir`, `arvore_copiar`, `arvore_renomear`, `arvore_excluir` |
 | `acessos`, `convites`, `pedidos` | `remover`, `sair`; `convidar`, `aprovar`, `recusar`, `reenviar`, `cancelar`, `aceitar`; `pedir`, `aprovar`, `recusar`, `cancelar` |
 | `cadastro` | बिना लॉगिन: `criar_conta`, `esqueci_senha`, `nova_senha` |
@@ -453,7 +453,7 @@ Debian और Ubuntu में `php8.4-interbase` पैकेज (उसका 
 
 ### सर्वर पर गंतव्य और कैलेंडर {#destinos-e-agendas-no-servidor}
 
-हर संग्रह अपने गंतव्य और कैलेंडर **गंतव्य** और **कैलेंडर** पृष्ठों पर बनाता है। सर्वर पर जिनकी कॉन्फ़िगरेशन चाहिए:
+हर संग्रह अपने गंतव्य और कैलेंडर **अलर्ट › कहाँ जाते हैं** (**गंतव्य** और **कैलेंडर** टैब) में बनाता है। सर्वर पर जिनकी कॉन्फ़िगरेशन चाहिए:
 
 - **Telegram:** @BotFather से एक बॉट बनाएँ (वह टोकन देता है) और अपना `chat_id` पता करें (बॉट को एक संदेश भेजें और
   `https://api.telegram.org/bot<token>/getUpdates` खोलें; समूह में संख्या `-100` से शुरू होती है; चैनल में उसका `@` इस्तेमाल करें,
@@ -462,14 +462,14 @@ Debian और Ubuntu में `php8.4-interbase` पैकेज (उसका 
   फ़ोटो। Telegram **webhook** के रूप में भी काम करता है (पुराना तरीका, जो अब भी मान्य है): विधि `GET` या `POST`, पता
   `https://api.telegram.org/bot<token>/sendMessage`, फ़ील्ड `chat_id` = वह संख्या और `text` = `{mensagem}`; लेकिन webhook केवल पाठ
   भेजता है, और फ़ोटो के लिए Telegram गंतव्य चाहिए। कोई भी दूसरा ब्रिज (n8n, Home Assistant, आपका अपना पता) वैसे ही काम करता है:
-  सिस्टम `{titulo}`, `{mensagem}` और `{imagem}` वहाँ भेजता है जहाँ आपने रखे, और उत्तर 2xx हो तो भेजा हुआ मानता है। लंबे संदेश
+  सिस्टम `{titulo}`, `{mensagem}`, `{imagem}`, `{telegram}` और `{arquivo_tipo}` वहाँ भेजता है जहाँ आपने रखे, और उत्तर 2xx हो तो भेजा हुआ मानता है। लंबे संदेश
   हिस्सों में बाँटे जाते हैं।
 - **अनुलग्नक स्वीकार करने वाला ब्रिज** (आपका अपना Telegram मध्यस्थ, कोई n8n): फ़ोटो फ़ाइल के रूप में पाता है। webhook में, विधि
   `POST`, **multipart** प्रारूप, ब्रिज जिस नाम की अपेक्षा करता है उसके साथ **फ़ाइल का फ़ील्ड** (उदाहरण के लिए, `anexo`), वह जितनी
   **फ़ाइल का अधिकतम आकार** स्वीकार करता है (उदाहरण के लिए, 2048 KB), उसका टोकन एक **हेडर** में (एन्क्रिप्ट करके सहेजा) और, हर
   फ़ील्ड में, वह **कब** जाता है: **हमेशा** (प्राप्तकर्ता), **केवल फ़ाइल के साथ** (अनुलग्नक का प्रकार, `{mensagem}` वाला कैप्शन) या
   **केवल फ़ाइल के बिना** (हमेशा वाला पाठ)। `imagem_webhook` चालू होने और घड़ी की फ़ोटो होने पर, फ़ोटो और उसके फ़ील्ड के साथ एक
-  अनुरोध जाता है; फ़ोटो के बिना, या सीमा से बड़ी हो तो, केवल पाठ जाता है।
+  अनुरोध जाता है; फ़ोटो के बिना, या सीमा से बड़ी हो तो, केवल पाठ जाता है। हर व्यक्ति को उसके अपने Telegram पर भेजने के लिए, प्राप्तकर्ता में `{telegram}` डालें और **किसे** में लोगों को चुनें (हर एक **मेरा खाता** में अपना Telegram डालता है); अनुलग्नक का प्रकार `{arquivo_tipo}` (**फ़ाइल के प्रकार** तालिका) से आ सकता है।
 - **ई-मेल:** `config.php` में SMTP सर्वर (`SMTP_HOST`, पोर्ट, सुरक्षा, उपयोगकर्ता और पासवर्ड; Gmail और Outlook में, एक ऐप
   पासवर्ड) और `EMAIL_REMETENTE`; या `EMAIL_METODO = "mail"`, सर्वर पर sendmail के साथ। `IMAP_*` के साथ, भेजे गए हर ई-मेल की
   एक प्रति Sent में रहती है। master **सिस्टम** पेज पर, **ई-मेल सर्वर** में परीक्षण करता है: बॉक्स दिखाता है कि सिस्टम ने `config.php` से क्या पढ़ा (तरीका, प्रेषक, SMTP, IMAP
@@ -477,13 +477,14 @@ Debian और Ubuntu में `php8.4-interbase` पैकेज (उसका 
   पासवर्ड, `openssl` के बिना PHP...)। **कनेक्शन जाँचें** SMTP, IMAP (और भेजे गए फ़ोल्डर की जाँच) और POP में कुछ भेजे बिना लॉग इन करता है;
   **एक जाँच ई-मेल भेजें** आपके लिखे पते पर सचमुच भेजता है। फिर हर भाग का परिणाम और **सर्वरों से बातचीत** आती है, पंक्ति दर पंक्ति
   (पासवर्ड के बिना), ताकि पता चले कि कहाँ रुका।
-- **आपका अपना ई-मेल सर्वर:** डिफ़ॉल्ट रूप से, हर व्यक्ति जो ई-मेल भेजता है (उसके संग्रहों के ई-मेल गंतव्य, निमंत्रण, पहुँच
-  के अनुरोध और उनके जवाब) वे सिस्टम के सर्वर से जाते हैं। जो चाहे वह अपना सर्वर इस्तेमाल करे, **मेरा खाता › मेरे ई-मेल
-  भेजना** में: **मेरा सर्वर (SMTP)**, सर्वर, पोर्ट, सुरक्षा, उपयोगकर्ता, पासवर्ड और प्रेषक (Gmail में: `smtp.gmail.com`,
-  587, TLS, आपका ई-मेल और एक ऐप पासवर्ड; Outlook में: `smtp-mail.outlook.com`, 587, TLS)। पासवर्ड डेटाबेस में एन्क्रिप्ट
-  होकर रहता है और फिर नहीं दिखता (खाली छोड़ें तो सहेजा हुआ बना रहता है); **एक परीक्षण ई-मेल भेजें** उसे जाँचता है।
-  **सिस्टम का सर्वर** डिफ़ॉल्ट पर लौटाता है। जो master नहीं है वह केवल इंटरनेट के सर्वर इस्तेमाल करता है, सर्वर के नेटवर्क का
-  कुछ नहीं; भेजे गए में प्रति (`IMAP_*`) केवल सिस्टम के सर्वर के लिए है।
+- **आपके अपने ई-मेल सर्वर:** डिफ़ॉल्ट रूप से, हर व्यक्ति जो ई-मेल भेजता है (उसके संग्रहों के ई-मेल गंतव्य, निमंत्रण, पहुँच के
+  अनुरोध और उनके जवाब) सिस्टम के सर्वर से जाते हैं। जो चाहे अपने सर्वर जोड़ता है, जितने चाहे, **अलर्ट › कहाँ जाते हैं › ई-मेल सर्वर**
+  में: नाम, **डिफ़ॉल्ट**, सर्वर, पोर्ट, सुरक्षा, उपयोगकर्ता, पासवर्ड और प्रेषक (Gmail में: `smtp.gmail.com`, 587, TLS, आपका ई-मेल और
+  एक ऐप पासवर्ड; Outlook में: `smtp-mail.outlook.com`, 587, TLS)। डिफ़ॉल्ट निमंत्रण, अनुरोध और पासवर्ड भूल गए ले जाता है; हर ई-मेल
+  गंतव्य चुनता है कि किससे जाए। पासवर्ड डेटाबेस में एन्क्रिप्ट होकर रहता है और फिर नहीं दिखता (खाली रखने पर सहेजा हुआ रहता है);
+  **परीक्षण ई-मेल भेजें** हर एक को जाँचता है। कोई न हो तो सिस्टम का सर्वर लौट आता है। **मेरा खाता › मेरे ई-मेल का भेजना** दिखाता है
+  कि आपके ई-मेल अभी कहाँ से जाते हैं और सूची तक ले जाता है। जो master नहीं है वह केवल इंटरनेट के सर्वर इस्तेमाल करता है, सर्वर के
+  नेटवर्क का कुछ नहीं; भेजे गए में प्रति (`IMAP_*`) केवल सिस्टम के सर्वर की है।
 - **Web Push:** साइट **https** से खुलनी चाहिए। master **मेरा खाता › Web Push कुंजियाँ** में कुंजियाँ बनाता है और दोनों
   पंक्तियाँ `config.php` में कॉपी करता है। फिर हर व्यक्ति **मेरा खाता** में अपने उपकरण पर सूचनाएँ चालू करता है (iPhone पर,
   पहले साइट को होम स्क्रीन पर जोड़ें), और एक Web Push गंतव्य उन लोगों के उपकरणों पर भेजता है जिनकी ओर वह इंगित करता है।
@@ -545,6 +546,13 @@ master के संग्रहों के बाहर, कोई जो प
 
 **फ़ाइल वाला webhook (v71)।** webhook में `multipart` प्रारूप, फ़ाइल का फ़ील्ड और उसका अधिकतम आकार जोड़ता है, और webhook के हर फ़ील्ड
 में **कब** (हमेशा, केवल फ़ाइल के साथ, केवल उसके बिना)। मौजूदा webhook वैसे ही रहते हैं: फ़ील्ड हमेशा, और कोई फ़ाइल नहीं।
+
+**अलर्ट › कहाँ जाते हैं (v72)।** ई-मेल सर्वर हर व्यक्ति के कई हो जाते हैं (`email_servidor` तालिका, नाम और डिफ़ॉल्ट के साथ): पहले का
+अपना सर्वर (`usuario_smtp`, हर व्यक्ति का एक) पहला बनता है, **मेरा सर्वर**, डिफ़ॉल्ट, पासवर्ड जैसा था वैसा, और पुरानी तालिका हट जाती
+है। ई-मेल गंतव्य को वह सर्वर मिलता है जिससे वह जाता है (खाली: डिफ़ॉल्ट); हर गंतव्य को अपनी फ़ोटो की पसंद मिलती है (खाली: सेवा के
+विकल्प के अनुसार); webhook को फ़ाइल के प्रकार (`destino_webhook_tipo`) और किसे (`destino_pessoa`); और व्यक्ति को Telegram
+(`usuario.telegram`)। मौजूदा गंतव्य वैसे ही रहते हैं: फ़ोटो विकल्प के अनुसार, हर फ़ाइल प्रकार फ़ैक्टरी मान के साथ जाता है और webhook
+मालिक को।
 
 `schema.sql` और हर माइग्रेशन **चारों डेटाबेस के लिए एक ही फ़ाइल** हैं: संरचना (`CREATE TABLE`, `ALTER TABLE`) MySQL की बोली में
 लिखी जाती है, और [`banco.php`](banco.php) उसे Postgres, SQLite और Firebird के लिए बदलता है (`AUTO_INCREMENT`, `ENUM`, `TINYINT`,
@@ -710,7 +718,7 @@ v2 से v8 इससे पहले के हैं और सिर्फ�
 | [`banco.php`](banco.php) | डेटाबेस: MySQL, Postgres, SQLite या Firebird से कनेक्शन, और एक से दूसरे में SQL का अनुवाद |
 | [`operacoes.php`](operacoes.php) | हर लेखन के नियम: जाँच और संदेश |
 | [`cron.php`](cron.php) | योजना, दिन का सत्र, सुबह और शाम के दौर, इवेंट, कैलेंडर और दस्तावेज़ों की देखभाल |
-| `index.php`, `plano.php`, `desejos.php`, `estatisticas.php`, `hora.php`, `acessorios.php`, `winders.php`, `programas.php`, `movimentos.php`, `galeria.php`, `passaporte.php`, `ficha.php`, `documentos.php`, `historico.php`, `avisos.php`, `modos.php`, `configuracao.php`, `destinos.php`, `agendas.php`, `criterios.php`, `grupos.php`, `cadastros.php`, `execucoes.php`, `conta.php`, `aprovacoes.php`, `usuarios.php`, `cadastro.php` | पृष्ठ (केवल ढाँचा; `cadastro.php` सार्वजनिक है) |
+| `index.php`, `plano.php`, `desejos.php`, `estatisticas.php`, `hora.php`, `acessorios.php`, `winders.php`, `programas.php`, `movimentos.php`, `galeria.php`, `passaporte.php`, `ficha.php`, `documentos.php`, `historico.php`, `avisos.php`, `modos.php`, `configuracao.php`, `destinos.php`, `agendas.php`, `servidores_email.php`, `para_onde.php`, `criterios.php`, `grupos.php`, `cadastros.php`, `execucoes.php`, `conta.php`, `aprovacoes.php`, `usuarios.php`, `cadastro.php` | पृष्ठ (केवल ढाँचा; `cadastro.php` सार्वजनिक है) |
 | `relojinho.js` | बार और फ़ेविकॉन की छोटी घड़ी: canvas में बनी सही समय वाली 24 तरह की घड़ियाँ, हर घंटे एक (क्रम से, चुनी हुई या बिना दोहराव) |
 | `sw.js`, `offline.html`, `icone-*.png` | फ़ोन पर ऐप: *service worker* (`recurso=sw` से, संस्करण आगे लगाकर: स्क्रीनों का कैश, बिना-कनेक्शन पेज और Web Push), **कनेक्शन नहीं है** पेज और आइकन (192, 512 और 180 px) |
 | `ajuda.php` | सहायता पेज: सिर्फ़ ढाँचा; `ajuda.js` API से टेक्स्ट माँगता है (`recurso=manual`: README के उपयोगकर्ताओं वाले हिस्से, `lib.php` में पहले से HTML में बदले हुए) |

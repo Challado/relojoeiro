@@ -1,4 +1,4 @@
-<!-- origem: 828c8b5e50d3e4faa9848658de4821969a345e44 -->
+<!-- origem: 9cef283e1a904417b7e5f44e3a7fc7ce1043c20d -->
 <!-- parte 1 -->
 # ⌚ Relojoeiro — Relógios 2
 
@@ -152,7 +152,7 @@ curl -u user:password -G "http://server/relojoeiro/api.php" -d recurso=calcular 
 | `autonomia` | how long each watch lasts, in seconds, trimmed for outside systems (`relogio=` one id or several; without it, all) |
 | `historico` | a watch's timeline, with the time in each state. `relogio=` (one id or several; `relogio_id` also works; without it, all), `de=` and `ate=` (date, or date and time: the stretch that crosses the period comes in), `estado=` (`rodizio`, `pulso`, `repouso`, `marca` or a session type like `winder` and `sol`; one or several; `linha_estado` also works), `ordem=` (`desc`, the default, or `asc`), `limite=` (default 100, maximum 1000) and `pagina=` |
 | `criterios` | the criteria sets and each watch's score with the calculation |
-| `eventos`, `destinos`, `agendas` | the custom events; the message destinations, with what each one receives and today's preview; the calendars, with what has to be in each one |
+| `eventos`, `destinos`, `agendas`, `para_onde` | the custom events; the message destinations, with what each one receives and today's preview (in the webhook, the request preview), the owner's e-mail servers and who sees the collection; the calendars, with what has to be in each one; What goes where (the message types by the destinations and calendars, and each destination's photo) |
 | `ics` | the calendar of an ICS link calendar (without login, by the link's key) |
 | `config`, `cron` | the collection's settings (with the summary of the destinations and calendars and the cron status: never ran, stopped or running); the cron runs, with the period's summary. In `cron`: `de=` and `ate=` (date, or date and time), `situacao=` (`atividade`, the default; `erro`, `nada` or `todas`), `busca=` (text in the log), `limite=` (default 100, maximum 1000) and `pagina=`; each also works with `cron_` in front (`cron_de`...) |
 | `opcoes` | the collection options of one subject (`grupo=`: `rotina`, `limites`, `telas`, `rodizio` or `avisos`; one or more, separated by commas) in the three levels: the collection, the owner's default and the system's (each level with `pode_mudar`), and in each option the choice, what applies and where it comes from. It is what the Rotation settings and Alerts pages read |
@@ -179,7 +179,7 @@ curl -u user:password -G "http://server/relojoeiro/api.php" -d recurso=calcular 
 | `sql` | master only: the database, what SQL through the API accepts now, the tables and the log of the latest runs (`limite`); `tabela=`: its columns |
 | `documento` | a document's file (`id=<id>`): to show (image, video, audio, PDF, text) or to download (the rest, or with `baixar=1`); `mini=1` is the photo's thumbnail. It serves pieces (Range), so the video can skip ahead |
 | `usuarios`, `migracoes` | the master: the accounts panel, each with what it has and the password hash (to migrate with the same password: see [The users and the passwords](#os-usuários-e-as-senhas)); the others, only their own account; the migrations still to apply |
-| `conta`, `colecoes`, `aprovacoes` | My account (the collections, the trees, the requests, the tokens, the remembered devices, the Web Push devices, the own e-mail server; `parte=menu`: only the menu's part); the collections and the trees; the Approvals page |
+| `conta`, `colecoes`, `aprovacoes` | My account (the collections, the trees, the requests, the tokens, the remembered devices, the Web Push devices, the e-mail servers; `parte=menu`: only the menu's part); the collections and the trees; the Approvals page |
 | `manifest`, `sw` | the app on the phone, no login: the manifest (JSON; with the remembered device's cookie, the `start_url` already gets in) and the *service worker* (JavaScript). See [The app on the phone](#o-aplicativo-no-celular) |
 | `cadastro` | the open sign-up, without login: whether it is open and the invitation (`convite=<token>`); no list of accounts or collections (the access request is by the code the owner gave) |
 | `instalacao` | the installation status: the database, whether it is empty, installed and up to date, how many users and the next step. It also answers with the database empty, with the token |
@@ -222,10 +222,10 @@ curl -u user:password -G "http://server/relojoeiro/api.php" -d recurso=calcular 
 | `formulas` | `nova`, `alterar`, `excluir` |
 | `criterios` | `conjunto_criar`, `conjunto_excluir`, `param_novo`, `param_excluir`, `param_pesos`, `sub_novo`, `sub_excluir`, `sub_medida`, `sub_mover`, `sub_pesos`, `faixas`, `ordem`, `restaurar` |
 | `config` | `salvar` (`<chave>`: the collection; the owner also `dono[<chave>]`: the default of their collections; the master also `padroes[<chave>]`: the system default, and `parametros[<chave>]`: the system's operating parameters; all in one transaction, and a field that does not belong to this request refuses the whole request), `evento_salvar`, `evento_excluir` |
-| `destinos` | `salvar` (webhook, e-mail or Web Push, with what it receives), `testar` (`qual=`: text, morning or night), `excluir` |
-| `agendas` | `salvar` (Google, CalDAV, Outlook or ICS), `sincronizar`, `teste_criar`, `teste_remover`, `novo_link` (ICS), `outlook_conectar`, `excluir` |
+| `destinos` | `salvar` (webhook, e-mail, Web Push or Telegram, with what it receives and the `foto`; the webhook with `pessoa_id[]`, `tipo_envia[<tipo>]` and `tipo_valor[<tipo>]`; the e-mail with `servidor_id`), `testar` (`qual=`: text, morning or night), `marcar` (`tipo`, `envia`: one cell of What goes where), `foto`, `excluir` |
+| `agendas` | `salvar` (Google, CalDAV, Outlook or ICS), `marcar`, `sincronizar`, `teste_criar`, `teste_remover`, `novo_link` (ICS), `outlook_conectar`, `excluir` |
 | `usuarios` | `salvar` (with the `senha`, or with another system's `senha_hash`; the first user, with the token, is the master) and, master only: `alterar`, `oficializar`, `prorrogar`, `voltar_demo`, `bloquear`, `transferir`, `dar_acesso`, `excluir` |
-| `conta` | `alterar` (e-mail, language, `nivel`: the interface mode, password, `opcoes[<chave>]`: the default for the collections they own; all in one transaction, and a field that does not belong to this request refuses the whole request), `token_criar`, `token_revogar`, `aparelho_lembrar` (the app on the phone: this device's key in a cookie, which gets in without the password), `aparelho_esquecer`, `push_inscrever`, `push_cancelar`, `push_testar`, `smtp_salvar` (the own e-mail server; `proprio=0` goes back to the system's), `smtp_testar`, `excluir`; master only: `email_testar`, `vapid_gerar` |
+| `conta` | `alterar` (e-mail, language, `nivel`: the interface mode, password, `opcoes[<chave>]`: the default for the collections they own; all in one transaction, and a field that does not belong to this request refuses the whole request), `token_criar`, `token_revogar`, `aparelho_lembrar` (the app on the phone: this device's key in a cookie, which gets in without the password), `aparelho_esquecer`, `push_inscrever`, `push_cancelar`, `push_testar`, `smtp_salvar` (the default e-mail server; `proprio=0` deletes it), `smtp_testar`, `servidor_salvar`, `servidor_excluir` and `servidor_testar` (the e-mail servers, several, one default), `excluir`; master only: `email_testar`, `vapid_gerar` |
 | `colecoes` | `criar`, `renomear`, `excluir`, `arvore_copiar`, `arvore_renomear`, `arvore_excluir` |
 | `acessos`, `convites`, `pedidos` | `remover`, `sair`; `convidar`, `aprovar`, `recusar`, `reenviar`, `cancelar`, `aceitar`; `pedir`, `aprovar`, `recusar`, `cancelar` |
 | `cadastro` | without login: `criar_conta`, `esqueci_senha`, `nova_senha` |
@@ -462,7 +462,7 @@ on a server: turn it on, use the page, read the file and turn it off (it grows w
 
 ### Destinations and calendars on the server {#destinos-e-agendas-no-servidor}
 
-Each collection creates its destinations and calendars on the **Destinations** and **Calendars** pages. What needs setting up
+Each collection creates its destinations and calendars in **Alerts › Where they go** (the **Destinations** and **Calendars** tabs). What needs setting up
 on the server:
 
 - **Telegram:** create a bot with @BotFather (it gives the token) and find your `chat_id` (send the bot a message and open
@@ -472,25 +472,27 @@ on the server:
   watch photo when `imagem_telegram` is on. Telegram also works as a **webhook** (the old way, which still works): method
   `GET` or `POST`, address `https://api.telegram.org/bot<token>/sendMessage`, the fields `chat_id` = the number and `text` =
   `{mensagem}`; but that webhook sends only the text, and the photo needs the Telegram destination. Any other bridge (n8n,
-  Home Assistant, your own address) works the same: the system sends `{titulo}`, `{mensagem}` and `{imagem}` where you put
+  Home Assistant, your own address) works the same: the system sends `{titulo}`, `{mensagem}`, `{imagem}`, `{telegram}` and `{arquivo_tipo}` where you put
   them, and considers it sent if the response is 2xx. Long messages are split into parts.
 - **A bridge that accepts attachments** (your own Telegram intermediary, an n8n): receives the photo as a file. In the
   webhook, method `POST`, the **multipart** format, the **File field** with the name the bridge expects (for example,
   `anexo`), the **Maximum file size** it accepts (for example, 2048 KB), its token in a **header** (stored encrypted) and, in
   each field, **when** it goes: **always** (the recipient), **only with the file** (the attachment type, the caption with
   `{mensagem}`) or **only without the file** (the usual text). With `imagem_webhook` on and the watch having a photo, one
-  request goes with the photo and its fields; without a photo, or larger than the limit, only the text goes.
+  request goes with the photo and its fields; without a photo, or larger than the limit, only the text goes. To send to each person on their own Telegram, put `{telegram}` in the recipient and tick the people in **To whom** (each one sets their Telegram in **My account**); the attachment type can come from `{arquivo_tipo}` (the **File types** table).
 - **E-mail:** the SMTP server in `config.php` (`SMTP_HOST`, the port, the security, the user and the password; on Gmail and
   Outlook, an app password) and the `EMAIL_REMETENTE`; or `EMAIL_METODO = "mail"`, with a sendmail on the server. With
   `IMAP_*`, each e-mail sent gets a copy in Sent. The master tests it on the **System** page, under **E-mail server**: the box shows what the system read from `config.php` (the method, the sender, SMTP, IMAP and POP; the passwords only as *set* or not) and points out what is wrong or missing (no `EMAIL_METODO`, a port that does not match the security, an empty password, PHP without `openssl`...). **Test the connections** signs in to SMTP, to IMAP (and checks the Sent folder) and to POP without sending anything; **Send a test e-mail** really sends one to the address you type. Then come the result of each part and the **conversation with the servers**, line by line (without the password), to find where it stopped.
-- **Your own e-mail server:** by default, the e-mails each person sends (the e-mail destinations of their collections, the
-  invitations, the access requests and the answers to them) go out through the system's server. Whoever prefers uses their
-  own, in **My account › Sending my e-mails**: **My server (SMTP)**, the server, the port, the security, the user, the
-  password and the sender (on Gmail: `smtp.gmail.com`, 587, TLS, your e-mail and an app password; on Outlook:
-  `smtp-mail.outlook.com`, 587, TLS). The password is stored encrypted in the database and is not shown again (left blank,
-  it keeps the stored one); **Send a test e-mail** checks it. **The system's server** goes back to the default. Whoever is
-  not the master only uses servers on the internet, nothing on the server's network; the copy in Sent (`IMAP_*`) is only for
-  the system's server.
+- **Your own e-mail servers:** by default, the e-mails each person sends (the e-mail destinations of their collections,
+  the invitations, the access requests and the answers to them) go out through the system's server. Whoever prefers adds
+  their own, as many as they want, in **Alerts › Where they go › E-mail servers**: the name, **Default**, the server, the port,
+  the security, the user, the password and the sender (on Gmail: `smtp.gmail.com`, 587, TLS, your e-mail and an app password;
+  on Outlook: `smtp-mail.outlook.com`, 587, TLS). The default one carries the invitations, the requests and Forgot my password;
+  each e-mail destination chooses which one it goes out through. The password is stored encrypted in the database and is not
+  shown again (blank keeps the stored one); **Send a test e-mail** checks each one. With none, the system's server comes back.
+  **My account › Sending my e-mails** shows where your e-mails go out now and leads to the list. Whoever is not the master
+  only uses servers on the internet, nothing on the server's network; the copy in Sent (the `IMAP_*`) is only for the
+  system's server.
 - **Web Push:** the site has to open over **https**. The master generates the keys in **My account › Web Push keys** and copies
   the two lines into `config.php`. Then each person turns on the notifications on their device, in **My account** (on the
   iPhone, first add the site to the home screen), and a Web Push destination sends to the devices of whoever it points to.
@@ -556,6 +558,13 @@ for the photo in messages need no table: they start off in the three levels.
 **The webhook with a file (v71).** Adds to the webhook the `multipart` format, the file field and its maximum size, and to
 each webhook field the **when** (always, only with the file, only without it). The existing webhooks stay the same: the
 fields, always, and no file.
+
+**Alerts › Where they go (v72).** E-mail servers become several per person (the `email_servidor` table, with the name and the
+default): the previous own server (`usuario_smtp`, one per person) becomes the first one, **My server**, the default, with the
+password as it was, and the old table goes away. The e-mail destination gains the server it goes out through (empty: the
+default); every destination gains its own photo choice (empty: follows the service option); the webhook gains the file types
+(`destino_webhook_tipo`) and To whom (`destino_pessoa`); and the person, the Telegram (`usuario.telegram`). Existing
+destinations stay the same: the photo by the option, every file type going with the factory value and the webhook to the owner.
 
 `schema.sql` and each migration are **a single file for the four databases**: the structure (`CREATE TABLE`, `ALTER TABLE`) is
 written in MySQL's dialect, and [`banco.php`](banco.php) translates it to Postgres, SQLite and Firebird (`AUTO_INCREMENT`,
@@ -730,7 +739,7 @@ bigger cycles, which no `CHECK` reaches) and the ones for the optional links.
 | [`banco.php`](banco.php) | the database: the connection to MySQL, Postgres, SQLite or Firebird, and the translation of SQL from one to another |
 | [`operacoes.php`](operacoes.php) | the rules of each write: validations and messages |
 | [`cron.php`](cron.php) | the plan, the day's session, the morning and evening rounds, the events, the calendar and the documents' upkeep |
-| `index.php`, `plano.php`, `desejos.php`, `estatisticas.php`, `hora.php`, `acessorios.php`, `winders.php`, `programas.php`, `movimentos.php`, `galeria.php`, `passaporte.php`, `ficha.php`, `documentos.php`, `historico.php`, `avisos.php`, `modos.php`, `configuracao.php`, `destinos.php`, `agendas.php`, `criterios.php`, `grupos.php`, `cadastros.php`, `execucoes.php`, `conta.php`, `aprovacoes.php`, `usuarios.php`, `cadastro.php` | the pages (only the skeleton; `cadastro.php` is the public one) |
+| `index.php`, `plano.php`, `desejos.php`, `estatisticas.php`, `hora.php`, `acessorios.php`, `winders.php`, `programas.php`, `movimentos.php`, `galeria.php`, `passaporte.php`, `ficha.php`, `documentos.php`, `historico.php`, `avisos.php`, `modos.php`, `configuracao.php`, `destinos.php`, `agendas.php`, `servidores_email.php`, `para_onde.php`, `criterios.php`, `grupos.php`, `cadastros.php`, `execucoes.php`, `conta.php`, `aprovacoes.php`, `usuarios.php`, `cadastro.php` | the pages (only the skeleton; `cadastro.php` is the public one) |
 | `relojinho.js` | the little watch of the bar and the favicon: 24 kinds of watch drawn in canvas, with the right time, one per hour (in order, drawn or without repeating) |
 | `sw.js`, `offline.html`, `icone-*.png` | the app on the phone: the *service worker* (served by `recurso=sw`, with the version in front: the screens' cache, the no-connection page and the Web Push), the **No connection** page and the icons (192, 512 and 180 px) |
 | `ajuda.php` | the help page: only the skeleton; `ajuda.js` asks the API for the text (`recurso=manual`: the README's sections for users, already in HTML, converted in `lib.php`) |

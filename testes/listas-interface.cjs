@@ -21,7 +21,7 @@ const TELAS = [
   { url: 'destinos.php', seletor: 'select[name="metodo"]', lista: 'destino_metodo' },
   { url: 'destinos.php', seletor: 'select[name="formato"]', lista: 'destino_formato' },
   { url: 'destinos.php', seletor: 'select[name="campo_quando[]"]', lista: 'destino_campo_quando' },
-  { url: 'conta.php', seletor: 'select[name="seguranca"]', lista: 'email_seguranca' },
+  { url: 'servidores_email.php', seletor: 'select[name="seguranca"]', lista: 'email_seguranca' },
   { url: 'conta.php', seletor: 'form[data-recurso="colecoes"] select[name="opcao"]', lista: 'colecao_comeca', sem: ['arvore'] },
   { url: 'usuarios.php', seletor: 'select[name="papel"]', lista: 'usuario_papel' },
   { url: 'usuarios.php', seletor: 'select[name="colecao_nova"]', lista: 'usuario_colecao' },

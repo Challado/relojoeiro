@@ -141,7 +141,7 @@ function destinos($recarregar = false)
         foreach (linhas("SELECT * FROM destino ORDER BY nome, id") as $d) {
             $id = (int)$d["id"];
             $x = ["id" => $id, "nome" => $d["nome"], "tipo" => $d["tipo"], "ativo" => (int)$d["ativo"] === 1, "modelo" => $d["modelo"], "fuso" => $d["fuso"] ?? null, "idioma" => $d["idioma"],
-                "avisos" => [], "eventos" => []];
+                "foto_escolha" => ($d["foto"] ?? null) === null ? null : (int)$d["foto"], "avisos" => [], "eventos" => []];
             foreach (linhas("SELECT tipo_aviso, envia, modelo_proprio FROM destino_aviso WHERE destino_id = ?", [$id]) as $a) {
                 $x["avisos"][$a["tipo_aviso"]] = ["envia" => (int)$a["envia"] === 1, "modelo" => $a["modelo_proprio"]];
             }
@@ -155,9 +155,12 @@ function destinos($recarregar = false)
                     "campos" => array_map(function ($c) { return ["nome" => $c["nome"], "valor" => $c["valor"], "quando" => $c["quando"] ?? "sempre"]; },
                         linhas("SELECT nome, valor, quando FROM destino_webhook_campo WHERE destino_id = ? ORDER BY ordem, nome", [$id])),
                     "cabecalhos" => array_map(function ($c) { return ["nome" => $c["nome"], "valor_cifrado" => $c["valor_cifrado"]]; },
-                        linhas("SELECT nome, valor_cifrado FROM destino_webhook_cabecalho WHERE destino_id = ? ORDER BY nome", [$id]))];
+                        linhas("SELECT nome, valor_cifrado FROM destino_webhook_cabecalho WHERE destino_id = ? ORDER BY nome", [$id])),
+                    "tipos" => webhook_tipos(linhas("SELECT familia, envia, valor FROM destino_webhook_tipo WHERE destino_id = ?", [$id])),
+                    "pessoas" => array_map("intval", array_column(linhas("SELECT usuario_id FROM destino_pessoa WHERE destino_id = ? ORDER BY usuario_id", [$id]), "usuario_id"))];
             } elseif ($d["tipo"] === "email") {
-                $x["email"] = ["para" => (string)valor("SELECT para FROM destino_email WHERE destino_id = ?", [$id])];
+                $e = linha("SELECT para, servidor_id FROM destino_email WHERE destino_id = ?", [$id]);
+                $x["email"] = ["para" => (string)($e["para"] ?? ""), "servidor_id" => ($e["servidor_id"] ?? null) === null ? null : (int)$e["servidor_id"]];
             } elseif ($d["tipo"] === "telegram") {
                 $t = linha("SELECT chat_id, token_cifrado FROM destino_telegram WHERE destino_id = ?", [$id]);
                 $x["telegram"] = ["chat_id" => (string)($t["chat_id"] ?? ""), "token_cifrado" => (string)($t["token_cifrado"] ?? "")];
@@ -294,11 +297,21 @@ function destino_foto($dest, $relogio_id)
         "arquivo" => ($base !== "" ? $base : "relogio-" . (int)$relogio_id) . "." . $ext, "link" => foto_link((int)$relogio_id)];
 }
 
+// Se a foto do relógio vai com as mensagens de um destino: a escolha dele (foto: 1 sim, 0 não), senão a opção do tipo dele
+// (imagem_telegram, imagem_email, imagem_push, imagem_webhook: nos três níveis)
+function destino_foto_ligada($dest)
+{
+    if (($dest["foto_escolha"] ?? null) !== null) {
+        return (int)$dest["foto_escolha"] === 1;
+    }
+    $opcao = DESTINO_OPCAO_FOTO[$dest["tipo"]] ?? null;
+    return $opcao !== null && cfg($opcao) === "1";
+}
+
 // O relógio cuja foto iria com a mensagem de um destino, sem a foto (a prévia da página Destinos): {relogio_id, relogio}, ou null
 function destino_foto_relogio($dest, $relogio_id)
 {
-    $opcao = DESTINO_OPCAO_FOTO[$dest["tipo"]] ?? null;
-    if ($opcao === null || cfg($opcao) !== "1" || (int)$relogio_id <= 0) {
+    if (!destino_foto_ligada($dest) || (int)$relogio_id <= 0) {
         return null;
     }
     $r = linha("SELECT r.id, r.nome FROM foto f JOIN relogio r ON r.id = f.relogio_id WHERE f.relogio_id = ?", [(int)$relogio_id]);
@@ -361,6 +374,23 @@ function alertas_enviar($construir, $hoje, $titulo, $o_que)
 
 // Manda um texto por um destino: [ok, o erro]. $relogio_id: o relógio da mensagem (com a foto ligada para o tipo do destino, a
 // foto dele vai junto: anexada no e-mail, na foto do Telegram, o link no Web Push e na âncora {imagem} do webhook)
+// O título das mensagens: a da manhã (o MSG_TITULO do config.php, senão Relógios) e a da noite (Relógio de amanhã)
+function destino_titulo($qual)
+{
+    return $qual === "noite" ? t("Relógio de amanhã") : (defined("MSG_TITULO") ? (string)constant("MSG_TITULO") : t("Relógios"));
+}
+
+// A prévia do pedido de um webhook (Prévia do pedido na tela Destinos): os pedidos que sairiam com o texto e a foto do
+// relógio (como no envio, um por pessoa), com os campos já trocados e o arquivo (o nome, o tipo e o tamanho, sem os bytes)
+function destino_previa_pedidos($dest, $texto, $titulo, $relogio_id)
+{
+    if ($dest["tipo"] !== "webhook" || $texto === "") {
+        return [];
+    }
+    $foto = destino_foto($dest, $relogio_id);
+    return webhook_previa($dest["webhook"], $texto, $titulo, $foto["link"] ?? "", $foto);
+}
+
 function destino_enviar($dest, $texto, $titulo, $relogio_id = 0)
 {
     $foto = destino_foto($dest, $relogio_id);
@@ -368,7 +398,7 @@ function destino_enviar($dest, $texto, $titulo, $relogio_id = 0)
         return webhook_enviar($dest["webhook"], $texto, $titulo, $foto["link"] ?? "", $foto);
     }
     if ($dest["tipo"] === "email") {
-        return email_enviar($dest["email"]["para"], $titulo, $texto, dono_da_colecao(), $foto);
+        return email_enviar($dest["email"]["para"], $titulo, $texto, dono_da_colecao(), $foto, destino_email_conta($dest));
     }
     if ($dest["tipo"] === "telegram") {
         return telegram_enviar($dest["telegram"], $texto, $titulo, $foto);
@@ -454,26 +484,111 @@ function multipart_corpo($campos, $arquivo_campo = null, $foto = null)
     return [$corpo . "--" . $limite . "--\r\n", "multipart/form-data; boundary=" . $limite];
 }
 
-// A foto que o webhook manda como arquivo: só no formato multipart, com o campo do arquivo, e dentro do tamanho máximo que a
-// ponte aceita (arquivo_max_kb; 0: sem limite). null: a mensagem vai sem arquivo (os campos sem_arquivo no lugar dos com_arquivo)
+// Os tipos de arquivo de um webhook: para cada família, se vai e o valor da âncora {arquivo_tipo}. As famílias sem linha no
+// banco valem o de fábrica (vai, com o valor de WEBHOOK_TIPOS)
+const WEBHOOK_TIPOS = ["imagem" => "foto", "documento" => "documento", "video" => "video", "audio" => "audio"];
+// o nome de cada família (a tabela Tipos de arquivo da tela Destinos)
+const WEBHOOK_FAMILIAS = ["imagem" => "Imagem", "documento" => "Documento", "video" => "Vídeo", "audio" => "Áudio"];
+tk("Imagem");
+tk("Documento");
+tk("Vídeo");
+tk("Áudio");
+// as âncoras dos campos, do corpo JSON e da URL de um webhook, e o que cada uma vira
+const WEBHOOK_ANCORAS = [
+    "{titulo}" => "o título da mensagem",
+    "{mensagem}" => "o texto da mensagem",
+    "{imagem}" => "o link da foto do relógio (com a foto ligada)",
+    "{telegram}" => "o Telegram da pessoa (Minha conta), um pedido para cada pessoa de Para quem",
+    "{arquivo_tipo}" => "o tipo do arquivo que vai junto (o valor da família na tabela Tipos de arquivo); sem arquivo, vazio",
+];
+tk("o título da mensagem");
+tk("o texto da mensagem");
+tk("o link da foto do relógio (com a foto ligada)");
+tk("o Telegram da pessoa (Minha conta), um pedido para cada pessoa de Para quem");
+tk("o tipo do arquivo que vai junto (o valor da família na tabela Tipos de arquivo); sem arquivo, vazio");
+
+function webhook_tipos($linhas)
+{
+    $res = [];
+    foreach (WEBHOOK_TIPOS as $f => $valor) {
+        $res[$f] = ["envia" => true, "valor" => $valor];
+    }
+    foreach ($linhas as $l) {
+        if (isset($res[$l["familia"]])) {
+            // o valor vazio: o padrão da família (foto, documento, video, audio)
+            $res[$l["familia"]] = ["envia" => (int)$l["envia"] === 1, "valor" => trim((string)$l["valor"]) !== "" ? (string)$l["valor"] : $res[$l["familia"]]["valor"]];
+        }
+    }
+    return $res;
+}
+
+// A família de um arquivo pelo tipo (MIME): imagem, video, audio ou documento (o resto: PDF, XML...)
+function arquivo_familia($tipo)
+{
+    $tipo = strtolower((string)$tipo);
+    foreach (["image/" => "imagem", "video/" => "video", "audio/" => "audio"] as $prefixo => $f) {
+        if (strpos($tipo, $prefixo) === 0) {
+            return $f;
+        }
+    }
+    return "documento";
+}
+
+// O arquivo que o webhook manda: só no formato multipart, com o campo do arquivo, se a família dele vai (os tipos de arquivo)
+// e dentro do tamanho máximo que a ponte aceita (arquivo_max_kb; 0: sem limite). null: a mensagem vai sem arquivo (os
+// campos sem_arquivo no lugar dos com_arquivo)
 function webhook_arquivo($w, $foto)
 {
     if ($foto === null || ($w["formato"] ?? "") !== "multipart" || trim((string)($w["arquivo_campo"] ?? "")) === "") {
+        return null;
+    }
+    $tipos = $w["tipos"] ?? webhook_tipos([]);
+    if (empty($tipos[arquivo_familia($foto["tipo"])]["envia"])) {
         return null;
     }
     $max = (int)($w["arquivo_max_kb"] ?? 0);
     return $max > 0 && strlen((string)$foto["dados"]) > $max * 1024 ? null : $foto;
 }
 
-// O webhook: a mensagem longa vai em partes (o Telegram aceita uns 4.000 caracteres e a mensagem pode ir na URL): passando de
-// 3.000, quebra entre um bloco e outro, e cada parte é um pedido. Os campos (e o corpo JSON) são modelos com {titulo},
-// {mensagem} e {imagem} (o link público da foto do relógio, com a imagem_webhook ligada; senão, vazio). Os cabeçalhos vão
-// como estão (o valor é guardado cifrado). No formato multipart, com o campo do arquivo, a foto ($foto, destino_foto) vai
-// como arquivo na primeira parte (webhook_arquivo); cada campo vai conforme o quando dele: sempre, com_arquivo (só na parte
-// com a foto) ou sem_arquivo (só nas partes sem ela)
-function webhook_enviar($w, $texto, $titulo, $imagem = "", $foto = null)
+// Para quem vai um webhook: as pessoas escolhidas (cada uma com o Telegram dela, de Minha conta); sem nenhuma, o dono da
+// coleção. [{id, login, telegram}]
+function webhook_pessoas($w)
+{
+    $ids = $w["pessoas"] ?? [];
+    if (count($ids) === 0) {
+        $ids = [dono_da_colecao()];
+    }
+    return sem_escopo(function () use ($ids) {
+        $res = [];
+        foreach ($ids as $id) {
+            $u = linha("SELECT id, login, telegram FROM usuario WHERE id = ?", [(int)$id]);
+            if ($u) {
+                $res[] = ["id" => (int)$u["id"], "login" => (string)$u["login"], "telegram" => trim((string)($u["telegram"] ?? ""))];
+            }
+        }
+        return $res;
+    });
+}
+
+// Se o webhook usa uma âncora em algum lugar (o endereço, os campos, o corpo JSON)
+function webhook_usa($w, $ancora)
+{
+    $tudo = (string)$w["url"] . "\n" . (string)($w["corpo_json"] ?? "");
+    foreach ($w["campos"] as $c) {
+        $tudo .= "\n" . $c["valor"];
+    }
+    return strpos($tudo, $ancora) !== false;
+}
+
+// Os pedidos que o webhook faz para uma mensagem (a prévia da página e o envio usam os mesmos): para cada pessoa (o Telegram
+// dela em {telegram}) e cada parte do texto (o longo vai em partes de até 3.000 caracteres, entre um bloco e outro). Cada
+// pedido: {pessoa (o login), metodo, url, formato, campos (nome => valor, já com as âncoras e o quando de cada campo),
+// arquivo (a foto, só na primeira parte; null: nenhum), arquivo_campo, corpo (o corpo do pedido; null no GET), tipo (o
+// Content-Type), erro (a pessoa sem o Telegram, quando o webhook usa {telegram}: o pedido não vai)}
+function webhook_pedidos($w, $texto, $titulo, $imagem = "", $foto = null)
 {
     $arquivo = webhook_arquivo($w, $foto);
+    $arquivo_tipo = $arquivo !== null ? (string)(($w["tipos"] ?? webhook_tipos([]))[arquivo_familia($arquivo["tipo"])]["valor"] ?? "") : "";
     $partes = [];
     $atual = "";
     foreach (explode("\n\n", $texto) as $bloco) {
@@ -486,48 +601,91 @@ function webhook_enviar($w, $texto, $titulo, $imagem = "", $foto = null)
     if ($atual !== "") {
         $partes[] = $atual;
     }
+    $usa_telegram = webhook_usa($w, "{telegram}");
+    $pedidos = [];
+    foreach (webhook_pessoas($w) as $pessoa) {
+        if ($usa_telegram && $pessoa["telegram"] === "") {
+            $pedidos[] = ["pessoa" => $pessoa["login"], "erro" => t("{1} não tem o Telegram em Minha conta", [1 => $pessoa["login"]])];
+            continue;
+        }
+        foreach ($partes as $i => $parte) {
+            $com_arquivo = $arquivo !== null && $i === 0;
+            $troca = ["{titulo}" => $titulo, "{mensagem}" => $parte, "{imagem}" => (string)$imagem, "{telegram}" => $pessoa["telegram"],
+                "{arquivo_tipo}" => $com_arquivo ? $arquivo_tipo : ""];
+            $campos = [];
+            foreach ($w["campos"] as $c) {
+                $quando = $c["quando"] ?? "sempre";
+                if ($quando === "sempre" || ($quando === "com_arquivo") === $com_arquivo) {
+                    $campos[$c["nome"]] = strtr((string)$c["valor"], $troca);
+                }
+            }
+            $url = strtr((string)$w["url"], array_map("rawurlencode", $troca));
+            $corpo = null;
+            $tipo = null;
+            if ($w["formato"] === "query") {
+                $url .= count($campos) > 0 ? (strpos($url, "?") === false ? "?" : "&") . http_build_query($campos) : "";
+            } elseif ($w["formato"] === "form") {
+                $corpo = http_build_query($campos);
+                $tipo = "application/x-www-form-urlencoded";
+            } elseif ($w["formato"] === "multipart") {
+                [$corpo, $tipo] = multipart_corpo($campos, $com_arquivo ? $w["arquivo_campo"] : null, $com_arquivo ? $arquivo : null);
+            } else {
+                if (trim((string)$w["corpo_json"]) !== "") {
+                    // dentro do JSON, o texto entra já escapado (sem as aspas: o modelo tem as aspas)
+                    $corpo = strtr((string)$w["corpo_json"], array_map(function ($v) {
+                        return substr((string)json_encode((string)$v, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), 1, -1);
+                    }, $troca));
+                } else {
+                    $corpo = json_encode($campos, JSON_UNESCAPED_UNICODE);
+                }
+                $tipo = "application/json";
+            }
+            $pedidos[] = ["pessoa" => $pessoa["login"], "metodo" => $w["metodo"], "url" => $url, "formato" => $w["formato"], "campos" => $campos,
+                "arquivo" => $com_arquivo ? $arquivo : null, "arquivo_campo" => $com_arquivo ? $w["arquivo_campo"] : null, "corpo" => $corpo, "tipo" => $tipo, "erro" => null];
+        }
+    }
+    return $pedidos;
+}
+
+// A prévia dos pedidos de um webhook para a tela (sem segredos nem a foto): {pessoa, metodo, url, campos [{nome, valor}],
+// arquivo ({campo, nome, tipo, tamanho}; null), cabecalhos (os nomes), erro}
+function webhook_previa($w, $texto, $titulo, $imagem = "", $foto = null)
+{
+    return array_map(function ($p) use ($w) {
+        if ($p["erro"] !== null) {
+            return ["pessoa" => $p["pessoa"], "metodo" => null, "url" => null, "campos" => [], "arquivo" => null, "cabecalhos" => [], "erro" => $p["erro"]];
+        }
+        return ["pessoa" => $p["pessoa"], "metodo" => $p["metodo"], "url" => $p["url"],
+            "campos" => array_map(function ($n, $v) { return ["nome" => (string)$n, "valor" => (string)$v]; }, array_keys($p["campos"]), array_values($p["campos"])),
+            "arquivo" => $p["arquivo"] === null ? null : ["campo" => $p["arquivo_campo"], "nome" => $p["arquivo"]["arquivo"], "tipo" => $p["arquivo"]["tipo"], "tamanho" => strlen((string)$p["arquivo"]["dados"])],
+            "cabecalhos" => array_column($w["cabecalhos"], "nome"), "erro" => null];
+    }, webhook_pedidos($w, $texto, $titulo, $imagem, $foto));
+}
+
+// O webhook: manda os pedidos de webhook_pedidos (uma pessoa por vez, cada parte do texto, a foto como arquivo na primeira no
+// multipart), com os cabeçalhos guardados (o valor fica cifrado no banco). Vale como enviado com todos os pedidos aceitos (2xx);
+// a pessoa sem o Telegram, quando o webhook usa {telegram}, fica de fora e entra no erro
+function webhook_enviar($w, $texto, $titulo, $imagem = "", $foto = null)
+{
     $cab = [];
     foreach ($w["cabecalhos"] as $c) {
         $cab[] = $c["nome"] . ": " . (string)segredo_abrir($c["valor_cifrado"]);
     }
-    foreach ($partes as $i => $parte) {
-        $troca = ["{titulo}" => $titulo, "{mensagem}" => $parte, "{imagem}" => (string)$imagem];
-        $com_arquivo = $arquivo !== null && $i === 0;
-        $campos = [];
-        foreach ($w["campos"] as $c) {
-            $quando = $c["quando"] ?? "sempre";
-            if ($quando === "sempre" || ($quando === "com_arquivo") === $com_arquivo) {
-                $campos[$c["nome"]] = strtr((string)$c["valor"], $troca);
-            }
+    $erros = [];
+    $enviados = 0;
+    foreach (webhook_pedidos($w, $texto, $titulo, $imagem, $foto) as $p) {
+        if ($p["erro"] !== null) {
+            $erros[] = $p["erro"];
+            continue;
         }
-        $url = $w["url"];
-        $corpo = null;
-        $cab_p = $cab;
-        if ($w["formato"] === "query") {
-            $url .= count($campos) > 0 ? (strpos($url, "?") === false ? "?" : "&") . http_build_query($campos) : "";
-        } elseif ($w["formato"] === "form") {
-            $corpo = http_build_query($campos);
-            $cab_p[] = "Content-Type: application/x-www-form-urlencoded";
-        } elseif ($w["formato"] === "multipart") {
-            [$corpo, $tipo] = multipart_corpo($campos, $com_arquivo ? $w["arquivo_campo"] : null, $com_arquivo ? $arquivo : null);
-            $cab_p[] = "Content-Type: " . $tipo;
-        } else {
-            if (trim((string)$w["corpo_json"]) !== "") {
-                // dentro do JSON, o texto entra já escapado (sem as aspas: o modelo tem as aspas)
-                $corpo = strtr((string)$w["corpo_json"], ["{titulo}" => substr((string)json_encode($titulo, JSON_UNESCAPED_UNICODE), 1, -1),
-                    "{mensagem}" => substr((string)json_encode($parte, JSON_UNESCAPED_UNICODE), 1, -1),
-                    "{imagem}" => substr((string)json_encode((string)$imagem, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), 1, -1)]);
-            } else {
-                $corpo = json_encode($campos, JSON_UNESCAPED_UNICODE);
-            }
-            $cab_p[] = "Content-Type: application/json";
-        }
-        [$codigo, , , $erro] = http_pedido($w["metodo"], $url, $cab_p, $corpo, null, null, !colecao_do_master());
+        [$codigo, , , $erro] = http_pedido($p["metodo"], $p["url"], $p["tipo"] !== null ? array_merge($cab, ["Content-Type: " . $p["tipo"]]) : $cab, $p["corpo"], null, null, !colecao_do_master());
         if ($codigo < 200 || $codigo >= 300) {
-            return [false, $erro !== "" ? $erro : t("o endereço respondeu {1}", [1 => $codigo])];
+            $erros[] = ($p["pessoa"] !== "" ? $p["pessoa"] . ": " : "") . ($erro !== "" ? $erro : t("o endereço respondeu {1}", [1 => $codigo]));
+        } else {
+            $enviados++;
         }
     }
-    return [true, ""];
+    return [count($erros) === 0 && $enviados > 0, implode("; ", array_unique($erros))];
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -566,27 +724,86 @@ function email_conta_sistema()
         "seguranca" => $seg, "usuario" => (string)cfg_php("SMTP_USUARIO", ""), "senha" => (string)cfg_php("SMTP_SENHA", ""), "remetente" => email_remetente()];
 }
 
-// O SMTP próprio de uma pessoa (a linha de usuario_smtp, com a senha aberta), ou null. interno: se vale um servidor da rede
-// interna (só o do master)
+// Uma linha de email_servidor vira a conta de envio (com a senha aberta). interno: se vale um servidor da rede interna (só o
+// do master)
+function email_servidor_conta($x)
+{
+    $papel = sem_escopo(function () use ($x) { return valor("SELECT papel FROM usuario WHERE id = ?", [(int)$x["usuario_id"]]); });
+    return ["proprio" => true, "metodo" => "smtp", "id" => (int)$x["id"], "nome" => (string)$x["nome"], "padrao" => (int)$x["padrao"] === 1,
+        "host" => $x["host"], "porta" => (int)$x["porta"], "seguranca" => $x["seguranca"], "usuario" => (string)($x["usuario"] ?? ""),
+        "senha" => $x["senha_cifrada"] !== null && $x["senha_cifrada"] !== "" ? (string)segredo_abrir($x["senha_cifrada"]) : "",
+        "remetente" => $x["remetente"], "interno" => $papel === "master"];
+}
+
+// Os servidores de e-mail de uma pessoa, o padrão primeiro (as linhas de email_servidor)
+function email_servidores($uid)
+{
+    if (!$uid || !banco_tem_tabela("email_servidor")) {
+        return [];
+    }
+    return sem_escopo(function () use ($uid) { return linhas("SELECT * FROM email_servidor WHERE usuario_id = ? ORDER BY padrao DESC, nome, id", [(int)$uid]); });
+}
+
+// O servidor de e-mail padrão de uma pessoa (a conta de envio, com a senha aberta), ou null: os e-mails dela (os convites, o
+// Esqueci a senha, os destinos de e-mail das coleções dela que não escolheram outro) saem por ele, senão pelo do sistema
 function email_conta_usuario($uid)
 {
-    if (!$uid || !banco_tem_tabela("usuario_smtp")) {
-        return null;
-    }
-    $x = sem_escopo(function () use ($uid) { return linha("SELECT s.*, u.papel FROM usuario_smtp s JOIN usuario u ON u.id = s.usuario_id WHERE s.usuario_id = ?", [(int)$uid]); });
-    return $x ? ["proprio" => true, "metodo" => "smtp", "host" => $x["host"], "porta" => (int)$x["porta"], "seguranca" => $x["seguranca"],
-        "usuario" => (string)($x["usuario"] ?? ""), "senha" => $x["senha_cifrada"] !== null && $x["senha_cifrada"] !== "" ? (string)segredo_abrir($x["senha_cifrada"]) : "",
-        "remetente" => $x["remetente"], "interno" => $x["papel"] === "master"] : null;
+    $l = email_servidores($uid);
+    return count($l) > 0 ? email_servidor_conta($l[0]) : null;
 }
 
-// Se alguém manda e-mail: o servidor do sistema, ou o SMTP próprio de alguma conta (o Esqueci a senha usa o da pessoa)
+// Um servidor de e-mail de uma pessoa pelo número (a conta de envio), ou null (não existe, ou é de outra pessoa)
+function email_servidor_de($uid, $id)
+{
+    foreach (email_servidores($uid) as $x) {
+        if ((int)$x["id"] === (int)$id) {
+            return email_servidor_conta($x);
+        }
+    }
+    return null;
+}
+
+// Por onde sai um destino de e-mail: o servidor que ele escolheu (um do dono da coleção), senão null (o padrão do dono)
+function destino_email_conta($dest)
+{
+    $id = $dest["email"]["servidor_id"] ?? null;
+    return $id === null ? null : email_servidor_de(dono_da_colecao(), $id);
+}
+
+// Se alguém manda e-mail: o servidor do sistema, ou o servidor de alguma conta (o Esqueci a senha usa o da pessoa)
 function email_algum()
 {
-    return email_metodo() !== null || (banco_tem_tabela("usuario_smtp") && (int)sem_escopo(function () { return valor("SELECT COUNT(*) FROM usuario_smtp"); }) > 0);
+    return email_metodo() !== null || (banco_tem_tabela("email_servidor") && (int)sem_escopo(function () { return valor("SELECT COUNT(*) FROM email_servidor"); }) > 0);
 }
 
-// O SMTP próprio para a tela (recurso=conta): {proprio, host, porta, seguranca, usuario, senha_definida, remetente,
-// sistema_configurado} (sem ele: proprio falso e o resto null)
+// Uma pessoa com servidores de e-mail tem sempre um padrão (um só): sem nenhum marcado, o primeiro (pelo nome) vira
+function email_servidor_padrao_garantir($uid)
+{
+    sem_escopo(function () use ($uid) {
+        if ((int)valor("SELECT COUNT(*) FROM email_servidor WHERE usuario_id = ? AND padrao = 1", [(int)$uid]) === 0) {
+            $primeiro = valor("SELECT id FROM email_servidor WHERE usuario_id = ? ORDER BY nome, id LIMIT 1", [(int)$uid]);
+            if ($primeiro !== null) {
+                sql("UPDATE email_servidor SET padrao = 1 WHERE id = ?", [(int)$primeiro]);
+            }
+        }
+    });
+}
+
+// Um servidor de e-mail para a tela (sem a senha): {id, nome, padrao, host, porta, seguranca, usuario, senha_definida, remetente}
+function email_servidor_api($c)
+{
+    return ["id" => $c["id"], "nome" => $c["nome"], "padrao" => $c["padrao"], "host" => $c["host"], "porta" => $c["porta"], "seguranca" => $c["seguranca"],
+        "usuario" => $c["usuario"] !== "" ? $c["usuario"] : null, "senha_definida" => $c["senha"] !== "", "remetente" => $c["remetente"]];
+}
+
+// Os servidores de e-mail de uma pessoa para a tela, o padrão primeiro
+function email_servidores_api($uid)
+{
+    return array_map(function ($x) { return email_servidor_api(email_servidor_conta($x)); }, email_servidores($uid));
+}
+
+// O servidor padrão para a tela (recurso=conta, smtp: o formato de antes da v72, um só): {proprio, host, porta, seguranca,
+// usuario, senha_definida, remetente, sistema_configurado} (sem nenhum: proprio falso e o resto null)
 function smtp_proprio_api($uid)
 {
     $c = email_conta_usuario($uid);
@@ -646,11 +863,12 @@ function email_mensagem($para, $assunto, $texto, $de = "", $foto = null)
     return [$cab, $assunto_c, $corpo, $inteira];
 }
 
-// Manda um e-mail (para: um ou mais endereços, separados por vírgula), pela conta de envio de $uid (o SMTP próprio dele,
-// senão o do sistema; sem $uid, o do sistema): [ok, o erro]. $foto (destino_foto): a foto do relógio, anexada
-function email_enviar($para, $assunto, $texto, $uid = null, $foto = null)
+// Manda um e-mail (para: um ou mais endereços, separados por vírgula), pela conta de envio $conta (um servidor escolhido:
+// email_servidor_de) ou, sem ela, pela de $uid (o servidor padrão dele, senão o do sistema; sem $uid, o do sistema): [ok, o
+// erro]. $foto (destino_foto): a foto do relógio, anexada
+function email_enviar($para, $assunto, $texto, $uid = null, $foto = null, $conta = null)
 {
-    $c = email_conta($uid);
+    $c = $conta ?? email_conta($uid);
     $metodo = $c["metodo"];
     if ($metodo === null) {
         return [false, t("o envio de e-mail não está configurado (EMAIL_METODO no config.php, ou o servidor próprio em Minha conta)")];
@@ -931,11 +1149,11 @@ function email_config_resumo()
 // O teste da configuração do e-mail (o master, em Minha conta › Servidor de e-mail): conecta e entra no SMTP (sem mandar
 // nada), no IMAP (e confere a pasta Enviados) e no POP, e, com $para, manda um e-mail de teste. {metodo, remetente, smtp,
 // imap, pop, envio (cada um null ou {ok, erro}), registro (a conversa com os servidores, sem as senhas), config}
-function email_testar($para = "", $uid = null)
+function email_testar($para = "", $uid = null, $conta = null)
 {
     $GLOBALS["EMAIL_REGISTRO"] = [];
-    // com $uid, o SMTP próprio da pessoa (só ele e o envio; o IMAP e o POP são do sistema)
-    $c = ($uid ? email_conta_usuario($uid) : null) ?? email_conta_sistema();
+    // com $conta, aquele servidor; com $uid, o padrão da pessoa (só ele e o envio; o IMAP e o POP são do sistema)
+    $c = $conta ?? (($uid ? email_conta_usuario($uid) : null) ?? email_conta_sistema());
     $res = ["metodo" => $c["metodo"], "remetente" => $c["remetente"], "smtp" => null, "imap" => null, "pop" => null, "envio" => null];
     if ($res["metodo"] === "smtp") {
         // só a conexão e o login, sem mandar nada
@@ -982,7 +1200,7 @@ function email_testar($para = "", $uid = null)
             email_registro(t("Pelo mail() do PHP (o sendmail do servidor): o PHP só diz se aceitou a mensagem, não se ela chegou."));
         }
         [$ok, $erro] = email_enviar($para, t("Relojoeiro: teste do e-mail"), t("Este é um e-mail de teste do Relojoeiro, enviado em {1} pelo método {2}, de {3}. Se chegou, o envio está funcionando.",
-            [1 => date("d/m/Y H:i:s"), 2 => $res["metodo"], 3 => $c["remetente"]]), $uid);
+            [1 => date("d/m/Y H:i:s"), 2 => $res["metodo"], 3 => $c["remetente"]]), $uid, null, $c);
         $res["envio"] = ["ok" => $ok, "erro" => $erro !== "" ? $erro : null];
         email_registro($ok ? t("O servidor aceitou a mensagem. Confira a caixa de entrada (e a de spam) de {1}.", [1 => $para]) : t("Não foi: {1}", [1 => $erro]));
     }

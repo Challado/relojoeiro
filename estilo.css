@@ -887,6 +887,29 @@ td.celula-peso { white-space: nowrap; }
 .abas { display: flex; flex-wrap: wrap; gap: .4rem; margin: 0 0 1rem; }
 .abas a { padding: .35rem .8rem; border: 1px solid var(--aco); border-radius: .4rem; text-decoration: none; color: var(--safira); }
 .abas a.ativa { background: var(--safira); color: #fff; }
+/* O que vai para onde: cada casa da tabela é um botão (✓ vai, — não vai) */
+.matriz-para-onde button.casa-marcar { min-width: 2.2rem; padding: .15rem .5rem; background: transparent; color: var(--cinza); border: 1px solid var(--aco-escuro); }
+.matriz-para-onde button.casa-marcar.vai { background: var(--safira); color: #fff; border-color: var(--safira); }
+.matriz-para-onde th.inativo { opacity: .6; }
+/* as colunas: o nome e o tipo quebram em linhas (o tipo do CalDAV é comprido), a primeira coluna não aperta */
+table.tabela-dados.matriz-para-onde thead th { white-space: normal; min-width: 8.5rem; max-width: 12rem; vertical-align: bottom; }
+table.tabela-dados.matriz-para-onde thead th:nth-child(-n+2) { min-width: 0; }
+table.tabela-dados.matriz-para-onde td:first-child { min-width: 9rem; }
+.matriz-para-onde th .nota { text-transform: none; letter-spacing: 0; font-weight: 400; }
+.matriz-para-onde select { max-width: 100%; font-size: .85rem; }
+table.compacta.matriz-para-onde td, table.compacta.matriz-para-onde td:last-child { text-align: left; }
+/* as tabelas do webhook (Para quem, Tipos de arquivo, a prévia do pedido): tudo à esquerda; a âncora no cabeçalho como se escreve */
+table.compacta.tabela-esquerda td, table.compacta.tabela-esquerda td:last-child { text-align: left; }
+table.tabela-dados th.sem-caixa-alta { text-transform: none; letter-spacing: 0; }
+/* o cartão do destino cabe no celular: os blocos da grade encolhem, e as tabelas de Campos e Cabeçalhos dividem a largura
+   (os campos ocupam a célula toda) */
+.form-destino .campos > * { min-width: 0; }
+.form-destino .sub-bloco table.compacta:not(.tabela-dados) { width: 100%; table-layout: fixed; }
+.form-destino .sub-bloco table.compacta:not(.tabela-dados) :is(input, select) { width: 100%; min-width: 0; }
+.config-grade > .previa-msg { min-width: 0; }
+.previa-pedido code { overflow-wrap: anywhere; }
+.previa-pedido { margin: .4rem 0; }
+.previa-pedido pre { margin: 0; white-space: pre-wrap; }
 .form-grade { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(14rem, 100%), 1fr)); gap: .6rem 1rem; align-items: end; }
 .form-grade label { display: flex; flex-direction: column; gap: .25rem; font-size: .85rem; color: var(--cinza); }
 /* a opção de marcar (caixa ou bolinha) num formulário em grade: a marca ao lado do texto, não em cima dele */
@@ -2263,3 +2286,9 @@ form.marcar-pulso button { white-space: nowrap; }
 .caixa-vistoria { display: flex; flex-direction: column; gap: .2rem; }
 .caixa-vistoria > small.nota { margin: 0; }
 form.inline > .vistoria-encerra { flex-basis: 100%; margin-top: .4rem; }
+
+/* Servidores de e-mail e Destinos: no celular, os botões de teste ("Testar a conexão (sem mandar nada)", "Mandar a da manhã
+   agora"), mais compridos em alguns idiomas, cabem numa linha */
+@media (max-width: 420px) {
+  :is(.pagina-servidores-email, .pagina-destinos) .botoes button { font-size: .78rem; padding-left: .5rem; padding-right: .5rem; }
+}

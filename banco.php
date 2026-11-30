@@ -297,6 +297,8 @@ const ESCOPO_CONDICOES = [
     "destino_email" => "destino_id IN (SELECT id FROM destino WHERE colecao_id = {C})",
     "destino_webpush" => "destino_id IN (SELECT id FROM destino WHERE colecao_id = {C})",
     "destino_telegram" => "destino_id IN (SELECT id FROM destino WHERE colecao_id = {C})",
+    "destino_pessoa" => "destino_id IN (SELECT id FROM destino WHERE colecao_id = {C})",
+    "destino_webhook_tipo" => "destino_id IN (SELECT id FROM destino WHERE colecao_id = {C})",
     "destino_aviso" => "destino_id IN (SELECT id FROM destino WHERE colecao_id = {C})",
     "destino_evento" => "destino_id IN (SELECT id FROM destino WHERE colecao_id = {C})",
     "agenda" => "colecao_id = {C}",

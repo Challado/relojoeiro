@@ -1109,6 +1109,16 @@ document.addEventListener("change", function (ev) {
   }
 });
 
+// Avisos › Para onde vão: as abas das páginas Destinos, Calendários (Agendas), Servidores de e-mail e O que vai para onde,
+// com a da página aberta marcada, e o caminho de volta para os Avisos
+function abasParaOnde(atual) {
+  var abas = [["destinos.php", t("Destinos")], ["agendas.php", t("Calendários")], ["servidores_email.php", t("Servidores de e-mail")], ["para_onde.php", t("O que vai para onde")]];
+  return el("div", {"class": "titulo-secao"}, el("h1", {}, t("Para onde vão")) + el("span", {"class": "nota"}, el("a", {"href": "avisos.php#para-onde"}, t("← Avisos"))))
+    + el("nav", {"class": "abas", "aria-label": t("Para onde vão")}, abas.map(function (a) {
+      return el("a", {"href": a[0], "class": a[0] === atual ? "ativa" : "", "aria-current": a[0] === atual ? "page" : null}, h(a[1]));
+    }).join(""));
+}
+
 // "O que recebe" um destino ou uma agenda: cada tipo (o relógio do dia, a véspera, os avisos, os eventos) com a caixa
 // (envia[]) e, se $proprio, o modelo próprio (modelo_<tipo>; vazio: a mensagem padrão), dentro de um "Personalizar"
 function tabelaRecebe(prefixo, recebe, ancoras, proprio) {

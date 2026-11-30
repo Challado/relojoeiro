@@ -1114,7 +1114,7 @@ function membros_da_colecao()
 // dele em todas). Toda exclusão pela API mostra isto primeiro e só apaga com confirmar=1
 // ---------------------------------------------------------------------------------------------------------------------
 const IMPACTO_NOMES = ["usuario" => "usuários", "colecao" => "coleções", "colecao_usuario" => "membros", "acesso_dono" => "acessos a tudo de um dono",
-    "convite" => "convites", "pedido" => "pedidos de acesso", "api_token" => "tokens de API", "usuario_token" => "links de senha", "push_inscricao" => "aparelhos do Web Push", "usuario_smtp" => "servidores de e-mail próprios",
+    "convite" => "convites", "pedido" => "pedidos de acesso", "api_token" => "tokens de API", "usuario_token" => "links de senha", "push_inscricao" => "aparelhos do Web Push", "email_servidor" => "servidores de e-mail próprios",
     "no" => "grupos", "campo" => "campos", "campo_opcao" => "opções de lista", "unidade" => "unidades", "campo_secao" => "divisórias de campos", "lancamento_tipo" => "tipos de lançamento", "formula" => "fórmulas", "aviso" => "avisos",
     "documento_categoria" => "categorias de documento", "documento_categoria_aceita" => "tipos aceitos de categorias", "relogio" => "relógios", "foto" => "fotos",
     "campo_valor" => "valores de campo", "calibre" => "calibres", "marca" => "marcas", "relatorio" => "relatórios cadastrados", "coluna" => "colunas cadastradas", "relogio_marca" => "marcas dos relógios", "relogio_saida" => "saídas da coleção", "calibre_valor" => "valores de calibre", "campo_valor_item" => "valores de campo múltiplo", "calibre_valor_item" => "valores de campo múltiplo de calibre", "acessorio_valor" => "valores de acessório", "acessorio_valor_item" => "valores de campo múltiplo de acessório", "relogio_calibre" => "relógios com calibre", "lancamento" => "lançamentos", "medicao" => "medições do gasto", "documento" => "documentos", "documento_parte" => "pedaços de documentos no banco",
@@ -1130,13 +1130,13 @@ const IMPACTO_NOMES = ["usuario" => "usuários", "colecao" => "coleções", "col
     "criterio_faixa" => "faixas de critérios", "config" => "valores da configuração", "modo" => "modos de rodízio", "modo_bloco" => "blocos de modos", "modo_criterio" => "critérios de modos", "modo_bloco_relogio" => "relógios fixos de blocos",
     "modo_bloco_dia" => "dias de blocos", "plano" => "dias do plano", "plano_bloco" => "blocos de dias do plano", "plano_livre" => "dias livres", "evento_personalizado" => "eventos",
     "evento_relogio" => "vínculos de evento", "evento_dia" => "dias de eventos", "evento_disparo" => "disparos de eventos", "destino" => "destinos", "destino_webhook" => "webhooks",
-    "destino_webhook_campo" => "campos de webhook", "destino_webhook_cabecalho" => "cabeçalhos de webhook", "destino_email" => "destinos de e-mail", "destino_webpush" => "destinos de Web Push", "destino_telegram" => "destinos do Telegram",
+    "destino_webhook_campo" => "campos de webhook", "destino_webhook_cabecalho" => "cabeçalhos de webhook", "destino_email" => "destinos de e-mail", "destino_webpush" => "destinos de Web Push", "destino_telegram" => "destinos do Telegram", "destino_pessoa" => "pessoas dos webhooks", "destino_webhook_tipo" => "tipos de arquivo de webhook",
     "destino_aviso" => "escolhas de destino", "destino_evento" => "eventos de destino", "agenda" => "agendas", "agenda_google" => "agendas do Google", "agenda_caldav" => "agendas CalDAV",
     "agenda_outlook" => "agendas do Outlook", "agenda_ics" => "links ICS", "agenda_aviso" => "escolhas de agenda", "agenda_evento" => "eventos de agenda",
     "agenda_sincronizado" => "eventos criados em agendas", "cron_execucao_colecao" => "registros do cron"];
 // os nomes, para os dicionários dos idiomas: saem traduzidos no uso, t(IMPACTO_NOMES[...])
 tk("usuários"); tk("coleções"); tk("membros"); tk("acessos a tudo de um dono"); tk("convites");
-tk("pedidos de acesso"); tk("tokens de API"); tk("links de senha"); tk("aparelhos do Web Push"); tk("destinos do Telegram");
+tk("pedidos de acesso"); tk("tokens de API"); tk("links de senha"); tk("aparelhos do Web Push"); tk("destinos do Telegram"); tk("pessoas dos webhooks"); tk("tipos de arquivo de webhook");
 tk("servidores de e-mail próprios"); tk("grupos"); tk("campos"); tk("opções de lista"); tk("tipos de lançamento");
 tk("fórmulas"); tk("avisos"); tk("categorias de documento"); tk("tipos aceitos de categorias"); tk("relógios");
 tk("fotos"); tk("valores de campo"); tk("unidades"); tk("divisórias de campos"); tk("calibres"); tk("marcas"); tk("relatórios cadastrados"); tk("colunas cadastradas"); tk("marcas dos relógios"); tk("saídas da coleção"); tk("valores de calibre"); tk("valores de campo múltiplo"); tk("valores de campo múltiplo de calibre"); tk("valores de acessório"); tk("valores de campo múltiplo de acessório"); tk("relógios com calibre");

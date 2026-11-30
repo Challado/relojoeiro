@@ -102,6 +102,9 @@ function quadroDados(d) {
     + (u.demo ? el("p", {"class": "alerta-cron"}, t("Conta de demonstração: vence em {1} dias ({2}). Depois disso, ela e as suas coleções são apagadas. Para continuar, peça ao administrador para torná-la oficial.", {1: u.dias_restantes, 2: dataBr(u.expira_em)})) : "")
     + el("form", {"data-recurso": "conta", "class": "campos"}, el("input", {"type": "hidden", "name": "acao", "value": "alterar"})
       + parCampo(t("E-mail"), el("input", {"type": "email", "name": "email", "value": u.email || "", "maxlength": "200", "autocomplete": "off"}), "largo")
+      // o Telegram da pessoa: o {telegram} dos webhooks que vão para ela (Destinos › Para quem)
+      + parCampo(t("Telegram"), el("input", {"name": "telegram", "value": u.telegram || "", "maxlength": "64", "autocomplete": "off", "placeholder": fixo("@maria_silva")}),
+        "", ajuda("telegram-conta", t("O seu Telegram"), t("O @ do seu usuário do Telegram (como @maria_silva) ou o número da conversa (como 123456789). Os webhooks que vão para você (Avisos › Para onde vão › Destinos, Para quem) trocam o {telegram} por ele; vazio: nenhum.")))
       + parCampo(t("Idioma"), el("select", {"name": "idioma"}, el("option", {"value": "", "selected": !u.idioma}, t("O da coleção")) + d.linguas.map(function (l) {
         return el("option", {"value": l.codigo, "selected": u.idioma === l.codigo}, h(l.nome));
       }).join("")))
@@ -245,50 +248,20 @@ function ligarPush() {
   });
 }
 
-// Envio dos meus e-mails (todos): por onde saem os e-mails que a pessoa manda, o servidor do sistema (o padrão) ou o SMTP
-// dela (Gmail, Outlook, o do provedor). A escolha mostra os campos do SMTP; a senha gravada não volta (vazia: mantém). O
-// teste do SMTP próprio fica na página até o próximo (TESTE_SMTP)
-var TESTE_SMTP = null;
+// Envio dos meus e-mails (todos): por onde saem os e-mails que a pessoa manda (o servidor padrão dela, senão o do sistema)
+// e os servidores dela; o cadastro deles fica em Avisos › Para onde vão › Servidores de e-mail
 function quadroEnvio(d) {
   var s = d.smtp;
   var agora = s.proprio ? el("p", {}, t("Agora: pelo seu servidor, {1}, de {2}.", {1: el("strong", {}, h(s.host + ":" + s.porta)), 2: h(s.remetente)}))
     : (s.sistema_configurado ? el("p", {}, t("Agora: pelo servidor do sistema."))
       : el("p", {"class": "alerta-cron"}, t("Agora: o sistema não tem servidor de e-mail; sem um servidor seu, os seus e-mails não saem.")));
-  var res = el("h2", {}, t("Envio dos meus e-mails"))
-    + ajudaNota("smtp-proprio", t("O seu servidor de e-mail"), t("Os e-mails que você manda (os destinos de e-mail das suas coleções, os convites, os pedidos de acesso e as respostas a eles) saem pelo servidor do sistema. Se preferir, use o seu: o Gmail, o Outlook, o do seu provedor."))
-    + agora
-    + el("form", {"data-recurso": "conta", "class": "campos"}, el("input", {"type": "hidden", "name": "acao", "value": "smtp_salvar"})
-      + parCampo(t("Enviar por"), el("select", {"name": "proprio", "onchange": "this.form.querySelectorAll('[data-sub]').forEach(function (e) { e.hidden = this.value !== '1'; }, this)"},
-        el("option", {"value": "0", "selected": !s.proprio}, t("O servidor do sistema")) + el("option", {"value": "1", "selected": s.proprio}, t("O meu servidor (SMTP)"))), "largo")
-      + el("div", {"class": "campos largo", "data-sub": "1", "hidden": !s.proprio},
-        parCampo(t("Servidor (SMTP)"), el("input", {"name": "host", "value": s.host || "", "maxlength": "200", "placeholder": fixo("smtp.gmail.com"), "autocomplete": "off"}))
-        + parCampo(t("Porta"), el("input", {"type": "number", "name": "porta", "min": "1", "max": "65535", "value": s.porta || "", "placeholder": fixo("587")}))
-        + parCampo(t("Segurança"), el("select", {"name": "seguranca"}, listaFixa("email_seguranca").map(function (x) {
-          return el("option", {"value": x.chave, "selected": (s.seguranca || "tls") === x.chave}, h(x.nome));
-        }).join("")))
-        + parCampo(t("Usuário"), el("input", semPreencher({"name": "usuario", "value": s.usuario || "", "maxlength": "200", "placeholder": t("o e-mail da conta")})))
-        + parCampo(t("Senha"), el("input", semPreencher({"type": "password", "name": "senha", "placeholder": s.senha_definida ? t("gravada (vazia: mantém)") : ""})))
-        + parCampo(t("Remetente"), el("input", {"type": "email", "name": "remetente", "value": s.remetente || "", "maxlength": "200", "autocomplete": "off", "placeholder": t("vazio: o usuário, se for um e-mail")}))
-        + ajudaNota("gmail", t("Gmail, Outlook e outros"), t("No Gmail: servidor smtp.gmail.com, porta 587, TLS, o seu e-mail como usuário e uma senha de app (Conta do Google › Segurança › Senhas de app; pede a verificação em duas etapas), não a senha normal. No Outlook: smtp-mail.outlook.com, 587, TLS. A senha fica cifrada no banco e não aparece de novo.")))
-      + el("div", {"class": "botoes"}, el("button", {}, t("Salvar"))));
-  if (s.proprio) {
-    res += el("div", {"class": "botoes"}, formAcao("conta", "smtp_testar", {para: ""}, t("Testar a conexão (sem mandar nada)")))
-      + el("form", {"data-recurso": "conta", "class": "form-linha"}, el("input", {"type": "hidden", "name": "acao", "value": "smtp_testar"})
-        + el("input", {"type": "email", "name": "para", "required": true, "value": d.usuario.email || "", "placeholder": t("para quem"), "aria-label": t("Para")})
-        + el("button", {}, t("Mandar um e-mail de teste")));
-  }
-  if (TESTE_SMTP) {
-    var r = TESTE_SMTP;
-    var partes = [["smtp", t("SMTP")], ["envio", t("E-mail de teste")]].filter(function (p) { return r[p[0]]; });
-    res += el("h3", {}, t("Resultado do teste"))
-      + el("ul", {"class": "teste-email"}, partes.map(function (p) {
-        var x = r[p[0]];
-        return el("li", {}, el("span", {"class": "estado " + (x.ok ? "estado-uso" : "estado-repouso")}, x.ok ? t("ok") : t("falhou")) + " " + el("strong", {}, p[1]) + (x.erro ? ": " + h(x.erro) : ""));
-      }).join(""))
-      + (r.registro && r.registro.length > 0 ? el("details", {"class": "registro-cron", "open": true}, el("summary", {}, t("Conversa com os servidores"))
-        + el("pre", {}, h(r.registro.join("\n")))) : "");
-  }
-  return el("section", {"class": "cartao-config", "id": "envio"}, res);
+  var lista = d.servidores_email.length > 0 ? el("ul", {"class": "lista-simples"}, d.servidores_email.map(function (x) {
+    return el("li", {}, h(x.nome) + " " + el("span", {"class": "nota"}, t("({1})", {1: h(x.host + ":" + x.porta) + (x.padrao ? ", " + t("padrão") : "")})));
+  }).join("")) : el("p", {"class": "nota"}, t("Nenhum servidor seu."));
+  return el("section", {"class": "cartao-config", "id": "envio"}, el("h2", {}, t("Envio dos meus e-mails"))
+    + ajudaNota("smtp-proprio", t("O seu servidor de e-mail"), t("Os e-mails que você manda (os destinos de e-mail das suas coleções, os convites, os pedidos de acesso e as respostas a eles) saem pelo servidor do sistema. Se preferir, use os seus: o Gmail, o Outlook, o do seu provedor; o padrão leva os convites e o Esqueci a senha, e cada destino de e-mail escolhe o dele."))
+    + agora + lista
+    + el("p", {}, el("a", {"href": "servidores_email.php"}, t("Cadastrar e testar os servidores de e-mail"))));
 }
 
 function quadroExcluir(d) {
@@ -317,9 +290,6 @@ function carregarConta() {
 var gravarConta = aoGravar;
 aoGravar = function (form, res, dados) {
   CHAVES_VAPID = res.config || null;
-  if (dados.get("recurso") === "conta" && (dados.get("acao") === "smtp_testar" || dados.get("acao") === "smtp_salvar")) {
-    TESTE_SMTP = dados.get("acao") === "smtp_testar" ? res.teste || null : null;
-  }
   gravarConta(form, res, dados);
 };
 

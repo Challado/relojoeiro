@@ -310,6 +310,89 @@ try {
     exigir_foto(count($p) === 1 && $p[0]["arquivos"] === [] && array_keys($p[0]["post"]) === ["destinatario", "mensagem"] && strpos($p[0]["post"]["mensagem"], "Seiko") !== false,
         "Com a imagem_webhook desligada, o multipart devia ir só com o texto: " . json_encode(array_map(function ($x) { unset($x["corpo"]); return $x; }, $p)));
 
+    // ---- Para quem e o {telegram} (v72): um pedido por pessoa, com o Telegram de Minha conta; quem não o tem fica de fora
+    // (e entra no erro); o {arquivo_tipo} é o valor da família do arquivo (Tipos de arquivo); a família que não vai, vai sem
+    $mal = $api(["recurso" => "conta", "acao" => "alterar", "telegram" => "dono sem arroba"], true);
+    exigir_foto(empty($mal["ok"]), "Aceitou o Telegram fora do formato: " . json_encode($mal));
+    exigir_foto(!empty($api(["recurso" => "conta", "acao" => "alterar", "telegram" => "@dono_teste"], true)["ok"]), "Não gravou o Telegram do dono.");
+    $ma = $api(["recurso" => "usuarios", "acao" => "salvar", "login" => "maria", "senha" => "Senha@123", "senha_confirmacao" => "Senha@123", "colecao_nova" => "nenhuma"], true);
+    exigir_foto(!empty($ma["ok"]), "Não criou a maria: " . json_encode($ma));
+    $maria = (int)sem_escopo(function () { return valor("SELECT id FROM usuario WHERE login = 'maria'"); });
+    exigir_foto(!empty($api(["recurso" => "usuarios", "acao" => "dar_acesso", "login" => "maria", "colecao_id" => $master["colecao_id"]], true)["ok"]), "A maria não ganhou acesso à coleção.");
+    $dono_id = (int)$master["usuario_id"];
+    $mal = $api(["recurso" => "destinos", "acao" => "salvar", "id" => (int)$al["id"], "pessoa_id" => [999999]], true);
+    exigir_foto(empty($mal["ok"]), "Aceitou para quem não vê a coleção: " . json_encode($mal));
+    $mal = $api(["recurso" => "destinos", "acao" => "salvar", "id" => (int)$al["id"], "tipo_envia" => ["planilha" => "1"]], true);
+    exigir_foto(empty($mal["ok"]), "Aceitou um tipo de arquivo desconhecido: " . json_encode($mal));
+    $ok = $api(["recurso" => "destinos", "acao" => "salvar", "id" => (int)$al["id"], "pessoa_id" => ["", $dono_id, $maria], "tipo_valor" => ["imagem" => "foto_x"],
+        "campo_nome" => ["destinatario", "mensagem", "conteudo", "tipo_anexo"], "campo_valor" => ["{telegram}", "{mensagem}", "{mensagem}", "{arquivo_tipo}"],
+        "campo_quando" => ["sempre", "sem_arquivo", "com_arquivo", "com_arquivo"]], true);
+    exigir_foto(!empty($ok["ok"]), "Não salvou o Para quem e os tipos: " . json_encode($ok));
+    $api(["recurso" => "config", "acao" => "salvar", "imagem_webhook" => "1"], true);
+    $t = $api(["recurso" => "destinos", "acao" => "testar", "id" => (int)$al["id"], "qual" => "manha"], true);
+    $p = $pedidos_tg();
+    exigir_foto(empty($t["ok"]) && strpos(json_encode($t, JSON_UNESCAPED_UNICODE), "maria") !== false && count($p) === 1 && $p[0]["post"]["destinatario"] === "@dono_teste"
+        && $p[0]["post"]["tipo_anexo"] === "foto_x" && base64_decode($p[0]["arquivos"]["anexo"]["dados"] ?? "") === $png,
+        "Sem o Telegram da maria, só o pedido do dono devia sair (e o erro falar dela): " . json_encode([$t, array_map(function ($x) { unset($x["corpo"]); return $x; }, $p)], JSON_UNESCAPED_UNICODE));
+    // a prévia do pedido (a API monta): as duas pessoas, os campos trocados, o arquivo e o erro da maria
+    $d = $destino("Alerta");
+    $pv = $d["previa"]["manha_pedidos"] ?? [];
+    exigir_foto(count($pv) === 2 && $pv[0]["pessoa"] === "dono" && $pv[0]["metodo"] === "POST" && array_column($pv[0]["campos"], "valor", "nome")["destinatario"] === "@dono_teste"
+        && array_column($pv[0]["campos"], "valor", "nome")["tipo_anexo"] === "foto_x" && ($pv[0]["arquivo"]["nome"] ?? "") === "Seiko-Acao-5.png" && $pv[0]["arquivo"]["tamanho"] === strlen($png)
+        && $pv[0]["cabecalhos"] === ["X-ALERTA-TOKEN"] && $pv[1]["pessoa"] === "maria" && $pv[1]["erro"] !== null && $d["webhook"]["pessoas"] === [$dono_id, $maria]
+        && strpos(json_encode($d), "token-do-alerta-123") === false, "A prévia do pedido: " . json_encode([$pv, $d["webhook"]["pessoas"]], JSON_UNESCAPED_UNICODE));
+    sem_escopo(function () use ($maria) { sql("UPDATE usuario SET telegram = '123456789' WHERE id = ?", [$maria]); });
+    $t = $api(["recurso" => "destinos", "acao" => "testar", "id" => (int)$al["id"], "qual" => "manha"], true);
+    $p = $pedidos_tg();
+    exigir_foto(!empty($t["ok"]) && count($p) === 2 && $p[0]["post"]["destinatario"] === "@dono_teste" && $p[1]["post"]["destinatario"] === "123456789",
+        "Com o Telegram das duas, um pedido para cada: " . json_encode([$t, array_column(array_column($p, "post"), "destinatario")]));
+    // a imagem que não vai (Tipos de arquivo): os pedidos sem o arquivo, com os campos sem_arquivo
+    $api(["recurso" => "destinos", "acao" => "salvar", "id" => (int)$al["id"], "pessoa_id" => [""], "tipo_envia" => ["imagem" => "0"]], true);
+    $api(["recurso" => "destinos", "acao" => "testar", "id" => (int)$al["id"], "qual" => "manha"], true);
+    $p = $pedidos_tg();
+    exigir_foto(count($p) === 1 && $p[0]["arquivos"] === [] && array_keys($p[0]["post"]) === ["destinatario", "mensagem"] && $p[0]["post"]["destinatario"] === "@dono_teste",
+        "Com a imagem que não vai (e Para quem vazio: o dono), o pedido sem o arquivo: " . json_encode(array_map(function ($x) { unset($x["corpo"]); return $x; }, $p)));
+    $api(["recurso" => "destinos", "acao" => "salvar", "id" => (int)$al["id"], "tipo_envia" => ["imagem" => "1"]], true);
+    // a foto por destino: 0 vence a opção ligada; 1 vence a desligada
+    $api(["recurso" => "destinos", "acao" => "foto", "id" => (int)$al["id"], "foto" => "0"], true);
+    $api(["recurso" => "destinos", "acao" => "testar", "id" => (int)$al["id"], "qual" => "manha"], true);
+    $p = $pedidos_tg();
+    exigir_foto(count($p) === 1 && $p[0]["arquivos"] === [] && $destino("Alerta")["foto"]["ligada"] === false, "A foto desligada no destino devia vencer a opção ligada: " . json_encode(array_column($p, "arquivos")));
+    $api(["recurso" => "config", "acao" => "salvar", "imagem_webhook" => "0"], true);
+    $api(["recurso" => "destinos", "acao" => "foto", "id" => (int)$al["id"], "foto" => "1"], true);
+    $api(["recurso" => "destinos", "acao" => "testar", "id" => (int)$al["id"], "qual" => "manha"], true);
+    $p = $pedidos_tg();
+    $d = $destino("Alerta");
+    exigir_foto(count($p) === 1 && base64_decode($p[0]["arquivos"]["anexo"]["dados"] ?? "") === $png && $d["foto"] === ["opcao" => "imagem_webhook", "servico" => false, "escolha" => 1, "ligada" => true],
+        "A foto ligada no destino devia vencer a opção desligada: " . json_encode([$d["foto"], array_keys($p[0]["arquivos"] ?? [])]));
+    $api(["recurso" => "destinos", "acao" => "foto", "id" => (int)$al["id"], "foto" => ""], true);
+
+    // ---- os servidores de e-mail (v72): o smtp_salvar virou o padrão (Meu servidor); outro servidor, e o destino de e-mail
+    // escolhe por qual sai (o remetente diz qual); o padrão excluído: outro vira o padrão e o destino volta a ele
+    $cv = $api(["recurso" => "conta"]);
+    exigir_foto(count($cv["servidores_email"]) === 1 && $cv["servidores_email"][0]["nome"] === "Meu servidor" && $cv["servidores_email"][0]["padrao"] === true,
+        "O servidor do smtp_salvar devia ser o padrão, Meu servidor: " . json_encode($cv["servidores_email"]));
+    $padrao_id = $cv["servidores_email"][0]["id"];
+    $out = $api(["recurso" => "conta", "acao" => "servidor_salvar", "id" => 0, "nome" => "Outro", "host" => "127.0.0.1", "porta" => $porta_smtp, "seguranca" => "nada",
+        "remetente" => "outro@exemplo.com"], true);
+    exigir_foto(!empty($out["ok"]) && count($out["servidores_email"]) === 2 && $out["servidores_email"][0]["id"] === $padrao_id, "Não criou o segundo servidor: " . json_encode($out));
+    $mal = $api(["recurso" => "destinos", "acao" => "salvar", "id" => (int)$em["id"], "servidor_id" => 999999], true);
+    exigir_foto(empty($mal["ok"]), "Aceitou um servidor que não é do dono: " . json_encode($mal));
+    $api(["recurso" => "destinos", "acao" => "salvar", "id" => (int)$em["id"], "servidor_id" => (int)$out["id"]], true);
+    $emails();
+    $api(["recurso" => "destinos", "acao" => "testar", "id" => (int)$em["id"], "qual" => "texto"], true);
+    $m = $emails();
+    exigir_foto(count($m) === 1 && stripos($m[0], "From:") !== false && strpos($m[0], "outro@exemplo.com") !== false && strpos($m[0], "relogios@exemplo.com") === false,
+        "O e-mail devia sair pelo servidor escolhido (Outro): " . substr($m[0] ?? "", 0, 500));
+    $te = $api(["recurso" => "conta", "acao" => "servidor_testar", "id" => (int)$out["id"], "para" => "voce@exemplo.com"], true);
+    $m = $emails();
+    exigir_foto(!empty($te["ok"]) && $te["teste"]["envio"]["ok"] === true && count($m) === 1 && strpos($m[0], "outro@exemplo.com") !== false, "O teste do servidor Outro: " . json_encode($te));
+    $ex = $api(["recurso" => "conta", "acao" => "servidor_excluir", "id" => (int)$out["id"]], true);
+    exigir_foto(!empty($ex["ok"]) && count($ex["servidores_email"]) === 1 && $destino("E-mail")["email"]["servidor_id"] === null, "Excluído, o destino devia voltar ao padrão: " . json_encode($ex));
+    $api(["recurso" => "destinos", "acao" => "testar", "id" => (int)$em["id"], "qual" => "texto"], true);
+    $m = $emails();
+    exigir_foto(count($m) === 1 && strpos($m[0], "relogios@exemplo.com") !== false, "Sem servidor escolhido, o e-mail devia sair pelo padrão: " . substr($m[0] ?? "", 0, 400));
+
     // ---- o Web Push: o link da foto no conteúdo, só com a imagem_push ligada; e o sw.js mostra a imagem
     $wp = $api(["recurso" => "destinos", "acao" => "salvar", "id" => 0, "tipo" => "webpush", "nome" => "Push"], true);
     exigir_foto(!empty($wp["ok"]), "Não criou o Web Push: " . json_encode($wp));
@@ -342,6 +425,6 @@ try {
     apagar_pasta($pasta);
 }
 if ($saida === 0) {
-    echo "A foto do relógio nas mensagens: o destino Telegram (o token cifrado, nunca devolvido) manda a foto pelo sendPhoto; o e-mail, anexada; o webhook, o link público e assinado (que vence) e, no multipart, a foto como arquivo (com o token, os campos de cada caso e o limite); o Web Push, o link; nos três níveis, cada serviço com a sua opção.\n";
+    echo "A foto do relógio nas mensagens: o destino Telegram (o token cifrado, nunca devolvido) manda a foto pelo sendPhoto; o e-mail, anexada; o webhook, o link público e assinado (que vence) e, no multipart, a foto como arquivo (com o token, os campos de cada caso e o limite); o Web Push, o link; nos três níveis, cada serviço com a sua opção, ou a escolha de cada destino; o webhook, um pedido por pessoa de Para quem com o {telegram} dela, o {arquivo_tipo} e os tipos de arquivo, e a prévia do pedido; o e-mail, pelo servidor que o destino escolhe.\n";
 }
 exit($saida);

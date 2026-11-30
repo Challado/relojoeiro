@@ -161,15 +161,22 @@ function destino_legivel($d)
 {
     $x = ["id" => $d["id"], "nome" => $d["nome"], "tipo" => $d["tipo"], "tipo_nome" => t(DESTINO_TIPOS[$d["tipo"]]), "ativo" => $d["ativo"], "modelo" => $d["modelo"],
         "idioma" => $d["idioma"], "fuso" => $d["fuso"] ?? null, "recebe" => recebe_legivel($d), "webhook" => null, "email" => null, "webpush" => null, "telegram" => null,
-        // a foto do relógio vai junto por este destino (a opção do tipo dele, em três níveis: imagem_telegram, imagem_email...)
-        "foto" => ["opcao" => DESTINO_OPCAO_FOTO[$d["tipo"]], "ligada" => cfg(DESTINO_OPCAO_FOTO[$d["tipo"]]) === "1"]];
+        // a foto do relógio vai junto por este destino: a escolha dele (null: segue a opção do tipo, em três níveis:
+        // imagem_telegram, imagem_email...)
+        "foto" => ["opcao" => DESTINO_OPCAO_FOTO[$d["tipo"]], "servico" => cfg(DESTINO_OPCAO_FOTO[$d["tipo"]]) === "1",
+            "escolha" => $d["foto_escolha"] ?? null, "ligada" => destino_foto_ligada($d)]];
     if ($d["tipo"] === "webhook") {
         $x["webhook"] = ["metodo" => $d["webhook"]["metodo"], "url" => $d["webhook"]["url"], "formato" => $d["webhook"]["formato"], "corpo_json" => $d["webhook"]["corpo_json"],
             "arquivo_campo" => $d["webhook"]["arquivo_campo"], "arquivo_max_kb" => $d["webhook"]["arquivo_max_kb"],
             "campos" => $d["webhook"]["campos"], "cabecalhos" => array_map(function ($c) { return ["nome" => $c["nome"], "preenchido" => (string)segredo_abrir($c["valor_cifrado"]) !== ""]; },
-                $d["webhook"]["cabecalhos"])];
+                $d["webhook"]["cabecalhos"]),
+            // os tipos de arquivo (se cada família vai e o valor do {arquivo_tipo}) e para quem (vazio: o dono da coleção)
+            "tipos" => array_map(function ($fam) use ($d) { $x = $d["webhook"]["tipos"][$fam]; return ["familia" => $fam, "envia" => $x["envia"], "valor" => $x["valor"]]; }, array_keys(WEBHOOK_TIPOS)),
+            "pessoas" => $d["webhook"]["pessoas"]];
     } elseif ($d["tipo"] === "email") {
-        $x["email"] = ["para" => $d["email"]["para"]];
+        $sid = $d["email"]["servidor_id"];
+        $sv = $sid === null ? null : email_servidor_de(dono_da_colecao(), $sid);
+        $x["email"] = ["para" => $d["email"]["para"], "servidor_id" => $sv !== null ? $sid : null, "servidor" => $sv["nome"] ?? null];
     } elseif ($d["tipo"] === "telegram") {
         $x["telegram"] = ["chat_id" => $d["telegram"]["chat_id"], "token_preenchido" => trim((string)segredo_abrir($d["telegram"]["token_cifrado"])) !== ""];
     } else {

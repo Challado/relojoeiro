@@ -1,4 +1,4 @@
-<!-- origem: 828c8b5e50d3e4faa9848658de4821969a345e44 -->
+<!-- origem: 9cef283e1a904417b7e5f44e3a7fc7ce1043c20d -->
 <!-- parte 1 -->
 # ⌚ Relojoeiro — Relógios 2
 
@@ -153,7 +153,7 @@ curl -u usuario:contraseña -G "http://servidor/relojoeiro/api.php" -d recurso=c
 | `autonomia` | cuánto dura cada reloj, en segundos, resumido para sistemas externos (`relogio=` un id o varios; sin él, todos) |
 | `historico` | la línea de tiempo de un reloj, con el tiempo en cada estado. `relogio=` (un id o varios; `relogio_id` también vale; sin él, todos), `de=` y `ate=` (fecha, o fecha y hora: entra el tramo que cruza el período), `estado=` (`rodizio`, `pulso`, `repouso`, `marca` o un tipo de sesión como `winder` y `sol`; uno o varios; `linha_estado` también vale), `ordem=` (`desc`, el predeterminado, o `asc`), `limite=` (predeterminado 100, máximo 1000) y `pagina=` |
 | `criterios` | los conjuntos de criterios y la nota de cada reloj con la cuenta |
-| `eventos`, `destinos`, `agendas` | los eventos personalizados; los destinos de los mensajes, con lo que recibe cada uno y la vista previa de hoy; los calendarios, con lo que tiene que estar en cada uno |
+| `eventos`, `destinos`, `agendas`, `para_onde` | los eventos personalizados; los destinos de los mensajes, con lo que recibe cada uno y la vista previa de hoy (en el webhook, la vista previa del pedido), los servidores de correo del dueño y quién ve la colección; los calendarios, con lo que tiene que estar en cada uno; Qué va adónde (los tipos de mensaje por los destinos y calendarios, y la foto de cada destino) |
 | `ics` | el calendario de un calendario de tipo enlace ICS (sin login, por la clave del enlace) |
 | `config`, `cron` | la configuración de la colección (con el resumen de los destinos y de los calendarios y la situación del cron: nunca se ejecutó, detenido o funcionando); las ejecuciones del cron, con el resumen del período. En `cron`: `de=` y `ate=` (fecha, o fecha y hora), `situacao=` (`atividade`, por defecto; `erro`, `nada` o `todas`), `busca=` (texto en el registro), `limite=` (por defecto 100, máximo 1000) y `pagina=`; cada uno vale también con `cron_` delante (`cron_de`...) |
 | `opcoes` | las opciones de la colección de un tema (`grupo=`: `rotina`, `limites`, `telas`, `rodizio` o `avisos`; uno o más, separados por comas) en los tres niveles: la colección, el valor predeterminado del dueño y el del sistema (cada nivel con `pode_mudar`), y en cada opción la elección, lo que vale y de dónde viene. Es lo que leen las páginas Ajustes de la rotación y Avisos |
@@ -180,7 +180,7 @@ curl -u usuario:contraseña -G "http://servidor/relojoeiro/api.php" -d recurso=c
 | `sql` | solo el master: la base, lo que el SQL por la API acepta ahora, las tablas y el registro de las últimas ejecuciones (`limite`); `tabela=`: sus columnas |
 | `documento` | el archivo de un documento (`id=<id>`): para mostrar (imagen, video, audio, PDF, texto) o para descargar (el resto, o con `baixar=1`); `mini=1` es la miniatura de la foto. Atiende trozos (Range), para que el video avance |
 | `usuarios`, `migracoes` | el master: el panel de las cuentas, cada una con lo que tiene y el hash de la contraseña (para migrar con la misma contraseña: vea [Los usuarios y las contraseñas](#os-usuários-e-as-senhas)); los demás, solo su propia cuenta; las migraciones que faltan aplicar |
-| `conta`, `colecoes`, `aprovacoes` | Mi cuenta (las colecciones, los árboles, las solicitudes, los tokens, los aparatos recordados, los aparatos del Web Push, el servidor de correo propio; `parte=menu`: solo lo del menú); las colecciones y los árboles; la página Aprobaciones |
+| `conta`, `colecoes`, `aprovacoes` | Mi cuenta (las colecciones, los árboles, las solicitudes, los tokens, los aparatos recordados, los aparatos del Web Push, los servidores de correo; `parte=menu`: solo lo del menú); las colecciones y los árboles; la página Aprobaciones |
 | `manifest`, `sw` | la aplicación en el celular, sin login: el manifiesto (JSON; con la cookie del aparato recordado, el `start_url` ya entra) y el *service worker* (JavaScript). Vea [La aplicación en el celular](#o-aplicativo-no-celular) |
 | `cadastro` | el registro abierto, sin login: si está abierto y la invitación (`convite=<token>`); ninguna lista de cuentas ni de colecciones (la solicitud de acceso es por el código que pasó el dueño) |
 | `instalacao` | la situación de la instalación: la base, si está vacía, instalada y al día, cuántos usuarios y el próximo paso. Responde también con la base vacía, con el token |
@@ -223,10 +223,10 @@ curl -u usuario:contraseña -G "http://servidor/relojoeiro/api.php" -d recurso=c
 | `formulas` | `nova`, `alterar`, `excluir` |
 | `criterios` | `conjunto_criar`, `conjunto_excluir`, `param_novo`, `param_excluir`, `param_pesos`, `sub_novo`, `sub_excluir`, `sub_medida`, `sub_mover`, `sub_pesos`, `faixas`, `ordem`, `restaurar` |
 | `config` | `salvar` (`<chave>`: la colección; el dueño también `dono[<chave>]`: el valor predeterminado de sus colecciones; el master también `padroes[<chave>]`: el valor predeterminado del sistema, y `parametros[<chave>]`: los parámetros de operación del sistema; todo en una transacción, y un campo que no es de esta solicitud rechaza la solicitud entera), `evento_salvar`, `evento_excluir` |
-| `destinos` | `salvar` (webhook, correo o Web Push, con lo que recibe), `testar` (`qual=`: texto, mañana o noche), `excluir` |
-| `agendas` | `salvar` (Google, CalDAV, Outlook o ICS), `sincronizar`, `teste_criar`, `teste_remover`, `novo_link` (ICS), `outlook_conectar`, `excluir` |
+| `destinos` | `salvar` (webhook, correo, Web Push o Telegram, con lo que recibe y la `foto`; el webhook con `pessoa_id[]`, `tipo_envia[<tipo>]` y `tipo_valor[<tipo>]`; el correo con `servidor_id`), `testar` (`qual=`: texto, mañana o noche), `marcar` (`tipo`, `envia`: una casilla de Qué va adónde), `foto`, `excluir` |
+| `agendas` | `salvar` (Google, CalDAV, Outlook o ICS), `marcar`, `sincronizar`, `teste_criar`, `teste_remover`, `novo_link` (ICS), `outlook_conectar`, `excluir` |
 | `usuarios` | `salvar` (con la `senha`, o con el `senha_hash` de otro sistema; el primer usuario, con el token, es el master) y, solo el master: `alterar`, `oficializar`, `prorrogar`, `voltar_demo`, `bloquear`, `transferir`, `dar_acesso`, `excluir` |
-| `conta` | `alterar` (correo, idioma, `nivel`: el modo de la interfaz, contraseña, `opcoes[<chave>]`: el valor predeterminado de las colecciones de las que es dueño; todo en una transacción, y un campo que no es de esta solicitud rechaza la solicitud entera), `token_criar`, `token_revogar`, `aparelho_lembrar` (la aplicación en el celular: la clave de este aparato en una cookie, que entra sin la contraseña), `aparelho_esquecer`, `push_inscrever`, `push_cancelar`, `push_testar`, `smtp_salvar` (el servidor de correo propio; `proprio=0` vuelve al del sistema), `smtp_testar`, `excluir`; solo el master: `email_testar`, `vapid_gerar` |
+| `conta` | `alterar` (correo, idioma, `nivel`: el modo de la interfaz, contraseña, `opcoes[<chave>]`: el valor predeterminado de las colecciones de las que es dueño; todo en una transacción, y un campo que no es de esta solicitud rechaza la solicitud entera), `token_criar`, `token_revogar`, `aparelho_lembrar` (la aplicación en el celular: la clave de este aparato en una cookie, que entra sin la contraseña), `aparelho_esquecer`, `push_inscrever`, `push_cancelar`, `push_testar`, `smtp_salvar` (el servidor de correo predeterminado; `proprio=0` lo borra), `smtp_testar`, `servidor_salvar`, `servidor_excluir` y `servidor_testar` (los servidores de correo, varios, uno predeterminado), `excluir`; solo el master: `email_testar`, `vapid_gerar` |
 | `colecoes` | `criar`, `renomear`, `excluir`, `arvore_copiar`, `arvore_renomear`, `arvore_excluir` |
 | `acessos`, `convites`, `pedidos` | `remover`, `sair`; `convidar`, `aprovar`, `recusar`, `reenviar`, `cancelar`, `aceitar`; `pedir`, `aprovar`, `recusar`, `cancelar` |
 | `cadastro` | sin login: `criar_conta`, `esqueci_senha`, `nova_senha` |
@@ -465,7 +465,7 @@ investigar una pantalla lenta en un servidor: actívela, use la pantalla, lea el
 
 ### Destinos y calendarios en el servidor {#destinos-e-agendas-no-servidor}
 
-Cada colección crea sus destinos y sus calendarios en las páginas **Destinos** y **Calendarios**. Lo que necesita
+Cada colección crea sus destinos y sus calendarios en **Avisos › Adónde van** (las pestañas **Destinos** y **Calendarios**). Lo que necesita
 configuración en el servidor:
 
 - **Telegram:** cree un bot con @BotFather (él da el token) y averigüe su `chat_id` (envíe un mensaje al bot y abra
@@ -475,14 +475,14 @@ configuración en el servidor:
   `imagem_telegram` está activada. Telegram también funciona como **webhook** (la forma de antes, que sigue valiendo): método
   `GET` o `POST`, dirección `https://api.telegram.org/bot<token>/sendMessage`, los campos `chat_id` = el número y `text` =
   `{mensagem}`; pero ese webhook manda solo el texto, y la foto pide el destino Telegram. Cualquier otro puente (n8n, Home
-  Assistant, su propia dirección) funciona igual: el sistema envía `{titulo}`, `{mensagem}` e `{imagem}` donde usted los puso,
+  Assistant, su propia dirección) funciona igual: el sistema envía `{titulo}`, `{mensagem}`, `{imagem}`, `{telegram}` y `{arquivo_tipo}` donde usted los puso,
   y lo da por enviado si la respuesta es 2xx. Los mensajes largos se dividen en partes.
 - **Un puente que acepta adjuntos** (su propio intermediario de Telegram, un n8n): recibe la foto como archivo. En el webhook,
   método `POST`, formato **multipart**, el **Campo del archivo** con el nombre que el puente espera (por ejemplo, `anexo`), el
   **Tamaño máximo del archivo** que acepta (por ejemplo, 2048 KB), su token en una **cabecera** (queda cifrado) y, en cada
   campo, **cuándo** va: **siempre** (el destinatario), **solo con el archivo** (el tipo del adjunto, el pie con `{mensagem}`)
   o **solo sin el archivo** (el texto de siempre). Con la `imagem_webhook` activada y el reloj con foto, va una petición con
-  la foto y sus campos; sin foto, o mayor que el límite, va solo el texto.
+  la foto y sus campos; sin foto, o mayor que el límite, va solo el texto. Para mandar a cada persona en su Telegram, ponga `{telegram}` en el destinatario y marque a las personas en **A quién** (cada una pone su Telegram en **Mi cuenta**); el tipo del adjunto puede venir del `{arquivo_tipo}` (la tabla **Tipos de archivo**).
 - **Correo:** el servidor SMTP en el `config.php` (`SMTP_HOST`, el puerto, la seguridad, el usuario y la contraseña; en Gmail
   y en Outlook, una contraseña de aplicación) y el `EMAIL_REMETENTE`; o `EMAIL_METODO = "mail"`, con un sendmail en el
   servidor. Con el `IMAP_*`, cada correo enviado recibe una copia en Enviados. El master lo prueba en la página **Sistema**, en **Servidor
@@ -492,14 +492,16 @@ configuración en el servidor:
   carpeta Enviados) y en el POP sin enviar nada; **Enviar un correo de prueba** envía de verdad a la dirección que ponga. Después
   aparecen el resultado de cada parte y la **conversación con los servidores**, línea por línea (sin la contraseña), para
   encontrar dónde se detuvo.
-- **Su propio servidor de correo:** por defecto, los correos que cada persona envía (los destinos de correo de sus
-  colecciones, las invitaciones, las solicitudes de acceso y las respuestas a ellas) salen por el servidor del sistema. Quien
-  prefiera usa el suyo, en **Mi cuenta › Envío de mis correos**: **Mi servidor (SMTP)**, el servidor, el puerto, la
-  seguridad, el usuario, la contraseña y el remitente (en Gmail: `smtp.gmail.com`, 587, TLS, su correo y una contraseña de
-  aplicación; en Outlook: `smtp-mail.outlook.com`, 587, TLS). La contraseña queda cifrada en la base y no aparece de nuevo
-  (en blanco, mantiene la guardada); **Enviar un correo de prueba** lo comprueba. **El servidor del sistema** vuelve al
-  predeterminado. Quien no es el master solo usa servidores de internet, nada de la red del servidor; la copia en Enviados
-  (el `IMAP_*`) es solo del servidor del sistema.
+- **Sus propios servidores de correo:** por defecto, los correos que cada persona envía (los destinos de correo de sus
+  colecciones, las invitaciones, las solicitudes de acceso y las respuestas) salen por el servidor del sistema. Quien prefiera
+  registra los suyos, cuantos quiera, en **Avisos › Adónde van › Servidores de correo**: el nombre, **Predeterminado**, el
+  servidor, el puerto, la seguridad, el usuario, la contraseña y el remitente (en Gmail: `smtp.gmail.com`, 587, TLS, su correo y
+  una contraseña de aplicación; en Outlook: `smtp-mail.outlook.com`, 587, TLS). El predeterminado lleva las invitaciones, las
+  solicitudes y el Olvidé la contraseña; cada destino de correo elige por cuál sale. La contraseña queda cifrada en la base y no
+  vuelve a aparecer (en blanco, mantiene la guardada); **Mandar un correo de prueba** comprueba cada uno. Sin ninguno, vuelve el
+  servidor del sistema. **Mi cuenta › Envío de mis correos** muestra por dónde salen sus correos ahora y lleva a la lista. Quien
+  no es el master solo usa servidores de internet, nada de la red del servidor; la copia en Enviados (el `IMAP_*`) es solo del
+  servidor del sistema.
 - **Web Push:** el sitio tiene que abrirse por **https**. El master genera las claves en **Mi cuenta › Claves del Web Push** y
   copia las dos líneas al `config.php`. Después, cada persona activa las notificaciones en su aparato, en **Mi cuenta** (en el
   iPhone, primero añada el sitio a la pantalla de inicio), y un destino Web Push envía a los aparatos de quien él apunta.
@@ -569,6 +571,14 @@ los mensajes no necesitan tabla: nacen desactivadas en los tres niveles.
 **El webhook con archivo (v71).** Añade al webhook el formato `multipart`, el campo del archivo y su tamaño máximo, y a cada
 campo del webhook el **cuándo** (siempre, solo con el archivo, solo sin él). Los webhooks que ya existen siguen iguales: los
 campos, siempre, y ningún archivo.
+
+**Avisos › Adónde van (v72).** Los servidores de correo pasan a ser varios por persona (la tabla `email_servidor`, con el nombre y
+el predeterminado): el servidor propio de antes (la `usuario_smtp`, uno por persona) pasa a ser el primero, **Mi servidor**, el
+predeterminado, con la contraseña como estaba, y la tabla vieja desaparece. El destino de correo gana el servidor por el que
+sale (vacío: el predeterminado); todo destino gana la foto propia (vacía: sigue la opción del servicio); el webhook gana los
+tipos de archivo (`destino_webhook_tipo`) y el A quién (`destino_pessoa`); y la persona, el Telegram (`usuario.telegram`). Los
+destinos que ya existen siguen iguales: la foto por la opción, todos los tipos de archivo yendo con el valor de fábrica y el
+webhook para el dueño.
 
 El `schema.sql` y cada migración son **un solo archivo para las cuatro bases**: la estructura (`CREATE TABLE`, `ALTER TABLE`)
 se escribe en el dialecto de MySQL, y el [`banco.php`](banco.php) la traduce para Postgres, SQLite y Firebird
@@ -747,7 +757,7 @@ ciclos mayores, que ningún `CHECK` alcanza) y las de los vínculos opcionales.
 | [`banco.php`](banco.php) | la base: la conexión con MySQL, Postgres, SQLite o Firebird, y la traducción del SQL de una a otra |
 | [`operacoes.php`](operacoes.php) | las reglas de cada escritura: validaciones y mensajes |
 | [`cron.php`](cron.php) | el plan, la sesión del día, las vueltas de la mañana y de la noche, los eventos, el calendario y el mantenimiento de los documentos |
-| `index.php`, `plano.php`, `desejos.php`, `estatisticas.php`, `hora.php`, `acessorios.php`, `winders.php`, `programas.php`, `movimentos.php`, `galeria.php`, `passaporte.php`, `ficha.php`, `documentos.php`, `historico.php`, `avisos.php`, `modos.php`, `configuracao.php`, `destinos.php`, `agendas.php`, `criterios.php`, `grupos.php`, `cadastros.php`, `execucoes.php`, `conta.php`, `aprovacoes.php`, `usuarios.php`, `cadastro.php` | las páginas (solo el esqueleto; `cadastro.php` es la pública) |
+| `index.php`, `plano.php`, `desejos.php`, `estatisticas.php`, `hora.php`, `acessorios.php`, `winders.php`, `programas.php`, `movimentos.php`, `galeria.php`, `passaporte.php`, `ficha.php`, `documentos.php`, `historico.php`, `avisos.php`, `modos.php`, `configuracao.php`, `destinos.php`, `agendas.php`, `servidores_email.php`, `para_onde.php`, `criterios.php`, `grupos.php`, `cadastros.php`, `execucoes.php`, `conta.php`, `aprovacoes.php`, `usuarios.php`, `cadastro.php` | las páginas (solo el esqueleto; `cadastro.php` es la pública) |
 | `relojinho.js` | el relojito de la barra y del favicon: 24 tipos de reloj dibujados en canvas, con la hora exacta, uno por hora (en orden, sorteado o sin repetir) |
 | `sw.js`, `offline.html`, `icone-*.png` | la aplicación en el celular: el *service worker* (entregado por `recurso=sw`, con la versión delante: el caché de las pantallas, la página sin conexión y el Web Push), la página **Sin conexión** y los íconos (192, 512 y 180 px) |
 | `ajuda.php` | la página de ayuda: solo el esqueleto; el `ajuda.js` pide el texto a la API (`recurso=manual`: las secciones del README para quien usa, ya en HTML, convertidas en el `lib.php`) |

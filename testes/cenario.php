@@ -434,15 +434,90 @@ if (($menu_b["nivel"] ?? "") !== "basico" || !in_array("criterios.php", $menu_b[
 }
 
 // ---------- os destinos e as agendas (desligados: nada sai do servidor de teste; o link ICS é sorteado, e fica de fora) ----------
-escrever(["recurso" => "destinos", "acao" => "salvar", "id" => 0, "tipo" => "webhook", "nome" => "Telegram de teste", "ativo" => 0, "metodo" => "POST", "url" => "https://exemplo.invalid/enviar",
+$dest_wh = escrever(["recurso" => "destinos", "acao" => "salvar", "id" => 0, "tipo" => "webhook", "nome" => "Telegram de teste", "ativo" => 0, "metodo" => "POST", "url" => "https://exemplo.invalid/enviar",
     "formato" => "json", "campo_nome" => ["chat_id", "text"], "campo_valor" => ["123", "{mensagem}"], "cabecalho_nome" => ["Authorization"], "cabecalho_valor" => ["Bearer segredo"],
     "envia" => ["dia", "vespera", "corda"], "modelo_corda" => "Corda no {relogio}!"]);
 $dest_email = escrever(["recurso" => "destinos", "acao" => "salvar", "id" => 0, "tipo" => "email", "nome" => "E-mail de teste", "ativo" => 0, "para" => "teste@exemplo.com"]);
 escrever(["recurso" => "destinos", "acao" => "salvar", "id" => 0, "tipo" => "webpush", "nome" => "Celular", "ativo" => 0, "usuario_id" => 1]);
 escrever(["recurso" => "destinos", "acao" => "salvar", "id" => 0, "tipo" => "webhook", "nome" => "Sem endereço", "url" => "ftp://x"], false);
-escrever(["recurso" => "agendas", "acao" => "salvar", "id" => 0, "tipo" => "caldav", "nome" => "CalDAV de teste", "ativa" => 0, "url" => "https://exemplo.invalid/cal/", "usuario" => "eu", "senha" => "segredo"]);
+$agenda_caldav = escrever(["recurso" => "agendas", "acao" => "salvar", "id" => 0, "tipo" => "caldav", "nome" => "CalDAV de teste", "ativa" => 0, "url" => "https://exemplo.invalid/cal/", "usuario" => "eu", "senha" => "segredo"]);
 escrever(["recurso" => "agendas", "acao" => "salvar", "id" => 0, "tipo" => "outlook", "nome" => "Outlook de teste", "ativa" => 0]);
 escrever(["recurso" => "agendas", "acao" => "salvar", "id" => 0, "tipo" => "google", "nome" => "Google de teste", "ativa" => 0, "calendario_id" => "teste@group.calendar.google.com"]);
+
+// ---------- Avisos › Para onde vão (v72): os servidores de e-mail (vários, um padrão; o smtp_salvar muda o padrão), o
+// Telegram da pessoa, o servidor do destino de e-mail, a foto por destino, os tipos de arquivo e o Para quem do webhook, e O
+// que vai para onde (marcar uma casa). No fim os servidores saem: os e-mails do resto do cenário saem como antes ----------
+escrever(["recurso" => "conta", "acao" => "servidor_salvar", "id" => 0, "nome" => "", "host" => "smtp.um.invalid"], false);
+$sv1 = escrever(["recurso" => "conta", "acao" => "servidor_salvar", "id" => 0, "nome" => "Servidor um", "host" => "smtp.um.invalid", "usuario" => "um@exemplo.com", "senha" => "segredo-do-um"]);
+escrever(["recurso" => "conta", "acao" => "servidor_salvar", "id" => 0, "nome" => "Servidor um", "host" => "smtp.dois.invalid", "remetente" => "dois@exemplo.com"], false);
+$sv2 = escrever(["recurso" => "conta", "acao" => "servidor_salvar", "id" => 0, "nome" => "Servidor dois", "padrao" => 1, "host" => "smtp.dois.invalid", "remetente" => "dois@exemplo.com"]);
+escrever(["recurso" => "conta", "acao" => "servidor_salvar", "id" => 999999, "nome" => "Fantasma", "host" => "smtp.dois.invalid", "remetente" => "dois@exemplo.com"], false);
+escrever(["recurso" => "conta", "acao" => "servidor_testar", "id" => 999999, "para" => ""], false);
+$sv_conta = ler("conta com dois servidores de e-mail", ["recurso" => "conta"]);
+$sv_lista = $sv_conta["servidores_email"] ?? [];
+if (count($sv_lista) !== 2 || ($sv_lista[0]["id"] ?? 0) !== $sv2 || ($sv_lista[0]["padrao"] ?? null) !== true || ($sv_lista[1]["padrao"] ?? null) !== false
+    || ($sv_lista[1]["senha_definida"] ?? null) !== true || ($sv_lista[1]["remetente"] ?? "") !== "um@exemplo.com" || ($sv_conta["smtp"]["host"] ?? "") !== "smtp.dois.invalid"
+    || strpos(json_encode($sv_conta), "segredo-do-um") !== false) {
+    $falhas[] = "servidores de e-mail: " . json_encode([$sv_lista, $sv_conta["smtp"] ?? null], JSON_UNESCAPED_UNICODE);
+}
+escrever(["recurso" => "conta", "acao" => "alterar", "telegram" => "maria"], false);
+escrever(["recurso" => "conta", "acao" => "alterar", "telegram" => "@lucas_teste"]);
+escrever(["recurso" => "destinos", "acao" => "salvar", "id" => $dest_email, "servidor_id" => 999999], false);
+escrever(["recurso" => "destinos", "acao" => "salvar", "id" => $dest_email, "servidor_id" => $sv1, "foto" => "1"]);
+escrever(["recurso" => "destinos", "acao" => "foto", "id" => $dest_email, "foto" => "talvez"], false);
+escrever(["recurso" => "destinos", "acao" => "salvar", "id" => $dest_wh, "tipo_envia" => ["planilha" => "1"]], false);
+escrever(["recurso" => "destinos", "acao" => "salvar", "id" => $dest_wh, "pessoa_id" => [999999]], false);
+escrever(["recurso" => "destinos", "acao" => "salvar", "id" => $dest_wh, "tipo_envia" => ["imagem" => "0"], "tipo_valor" => ["documento" => "arquivo"], "pessoa_id" => ["", 1],
+    "campo_nome" => ["chat_id", "text", "tipo"], "campo_valor" => ["{telegram}", "{mensagem}", "{arquivo_tipo}"]]);
+escrever(["recurso" => "destinos", "acao" => "foto", "id" => $dest_wh, "foto" => "0"]);
+$v72 = ler("destinos com os campos da v72", ["recurso" => "destinos"]);
+$v72_d = array_column($v72["destinos"] ?? [], null, "id");
+$v72_w = $v72_d[$dest_wh]["webhook"] ?? [];
+$v72_tipos = array_column($v72_w["tipos"] ?? [], null, "familia");
+if (($v72_d[$dest_email]["email"]["servidor_id"] ?? null) !== $sv1 || ($v72_d[$dest_email]["email"]["servidor"] ?? "") !== "Servidor um" || ($v72_d[$dest_email]["foto"]["escolha"] ?? null) !== 1
+    || ($v72_d[$dest_wh]["foto"]["escolha"] ?? null) !== 0 || ($v72_d[$dest_wh]["foto"]["ligada"] ?? null) !== false
+    || ($v72_tipos["imagem"]["envia"] ?? null) !== false || ($v72_tipos["documento"]["valor"] ?? "") !== "arquivo" || ($v72_tipos["video"]["valor"] ?? "") !== "video"
+    || ($v72_w["pessoas"] ?? null) !== [1] || count($v72_w["campos"] ?? []) !== 3) {
+    $falhas[] = "destinos da v72: " . json_encode([$v72_d[$dest_email] ?? null, $v72_d[$dest_wh] ?? null], JSON_UNESCAPED_UNICODE);
+}
+escrever(["recurso" => "destinos", "acao" => "marcar", "id" => $dest_email, "tipo" => "nada", "envia" => "1"], false);
+escrever(["recurso" => "destinos", "acao" => "marcar", "id" => $dest_email, "tipo" => "vespera", "envia" => "talvez"], false);
+escrever(["recurso" => "destinos", "acao" => "marcar", "id" => $dest_email, "tipo" => "vespera", "envia" => "1"]);
+escrever(["recurso" => "destinos", "acao" => "marcar", "id" => $dest_wh, "tipo" => "corda", "envia" => "0"]);
+escrever(["recurso" => "agendas", "acao" => "marcar", "id" => $agenda_caldav, "tipo" => "vespera", "envia" => "1"]);
+$po = ler("o que vai para onde", ["recurso" => "para_onde"]);
+$po_casa = function ($alvo, $id, $tipo) use ($po) {
+    foreach ($po["colunas"] ?? [] as $i => $c) {
+        if ($c["alvo"] === $alvo && $c["id"] === $id) {
+            foreach ($po["linhas"] ?? [] as $l) {
+                if ($l["tipo"] === $tipo) {
+                    return $l["casas"][$i];
+                }
+            }
+        }
+    }
+    return null;
+};
+if ($po_casa("destino", $dest_email, "vespera") !== true || $po_casa("destino", $dest_wh, "corda") !== false || $po_casa("destino", $dest_wh, "dia") !== true
+    || $po_casa("agenda", $agenda_caldav, "vespera") !== true) {
+    $falhas[] = "o que vai para onde: " . json_encode($po, JSON_UNESCAPED_UNICODE);
+}
+// a véspera sai da agenda de novo (a conta das consultas da leitura das agendas fica como era)
+escrever(["recurso" => "agendas", "acao" => "marcar", "id" => $agenda_caldav, "tipo" => "vespera", "envia" => "0"]);
+// o modelo próprio da corda fica, mesmo desmarcada
+$v72b = array_column(ler("destinos depois de marcar", ["recurso" => "destinos"])["destinos"] ?? [], null, "id");
+$corda = array_column($v72b[$dest_wh]["recebe"] ?? [], null, "tipo")["corda"] ?? [];
+if (($corda["envia"] ?? null) !== false || ($corda["modelo"] ?? "") !== "Corda no {relogio}!") {
+    $falhas[] = "marcar perdeu o modelo próprio: " . json_encode($corda, JSON_UNESCAPED_UNICODE);
+}
+// o padrão sai: o outro vira o padrão, e o destino que saía pelo excluído volta ao padrão
+escrever(["recurso" => "conta", "acao" => "servidor_excluir", "id" => $sv2]);
+escrever(["recurso" => "conta", "acao" => "servidor_excluir", "id" => $sv1]);
+$sv_fim = ler("conta sem servidores de e-mail", ["recurso" => "conta"]);
+if (($sv_fim["servidores_email"] ?? null) !== [] || ($sv_fim["smtp"]["proprio"] ?? null) !== false) {
+    $falhas[] = "servidores de e-mail excluídos: " . json_encode([$sv_fim["servidores_email"] ?? null, $sv_fim["smtp"] ?? null], JSON_UNESCAPED_UNICODE);
+}
+escrever(["recurso" => "destinos", "acao" => "salvar", "id" => $dest_email, "foto" => ""]);
 
 // ---------- o rodízio: a escala inteligente, e o cron ----------
 $modos = ler("modos (antes)", ["incluir" => "modos"]);
@@ -2347,6 +2422,9 @@ ler("vistorias, depois do registro", ["recurso" => "vistorias", "todos" => "1"])
 escrever(["recurso" => "servicos", "acao" => "salvar", "relogio_id" => $vist_ids[1] ?? 0, "data" => date("Y-m-d", strtotime("-1 day")), "tipo" => "revisao", "vistoria" => "talvez"], false);
 escrever(["recurso" => "servicos", "acao" => "salvar", "relogio_id" => $vist_ids[1] ?? 0, "data" => date("Y-m-d", strtotime("-1 day")), "tipo" => "revisao", "vistoria" => "1"]);
 ler("vistorias, depois do servico", ["recurso" => "vistorias", "todos" => "1"]);
+
+// ---------- um servidor de e-mail próprio no fim: as conferências das telas veem a página Servidores de e-mail com ele ----------
+escrever(["recurso" => "conta", "acao" => "servidor_salvar", "id" => 0, "nome" => "Meu servidor", "host" => "smtp.exemplo.invalid", "usuario" => "eu@exemplo.com", "senha" => "segredo-do-smtp"]);
 
 $texto = json_encode($foto, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT | JSON_PRESERVE_ZERO_FRACTION | JSON_INVALID_UTF8_SUBSTITUTE);
 if ($texto === false) {

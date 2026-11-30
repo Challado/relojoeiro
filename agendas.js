@@ -24,7 +24,9 @@ function quadroAgenda(x, d) {
   if (x.tipo === "google") {
     campos = parCampo(t("ID da agenda"), el("input", {"name": "calendario_id", "value": x.google.calendario_id, "required": true, "placeholder": t("xxxx@group.calendar.google.com")}), "largo")
       + el("label", {"class": "par-campo largo"}, el("span", {"class": "rotulo"}, t("Chave da conta de serviço (o JSON, ou o caminho dele no servidor)"))
-        + el("span", {"class": "controle"}, el("textarea", {"name": "chave_json", "rows": "3", "placeholder": x.google.chave !== "nenhuma" ? t("(guardada; vazio mantém)") : (d.pasta ? d.pasta + "/google-conta-servico.json" : t("cole aqui o JSON da chave"))}, "")))
+        + el("span", {"class": "controle"}, el("textarea", {"name": "chave_json", "rows": "3", "placeholder": x.google.chave !== "nenhuma" ? t("(guardada; vazio mantém)") : t("cole aqui o JSON da chave")}, "")))
+        // o master pode dar o caminho de um arquivo no servidor (a pasta dele, em código: é dado do servidor)
+        + (d.pasta ? el("p", {"class": "nota largo"}, t("Ou o caminho de um arquivo no servidor, como {1}.", {1: el("code", {}, h(d.pasta + "/google-conta-servico.json"))})) : "")
       + (x.google.conta_servico ? el("p", {"class": "nota"}, t("Compartilhe a agenda com {1}, com permissão para fazer alterações nos eventos.", {1: el("strong", {"class": "quebra"}, h(x.google.conta_servico))}))
         : x.google.caminho ? el("p", {"class": "nota"}, t("A chave é lida de {1} (o usuário do PHP precisa ler o arquivo).", {1: el("code", {}, h(x.google.caminho))})) : "");
   } else if (x.tipo === "caldav") {
@@ -61,7 +63,7 @@ function quadroAgenda(x, d) {
     + (x.tipo === "outlook" && x.outlook.configurado ? " " + botaoAgenda(id, "outlook_conectar", x.outlook.conectada ? t("Conectar de novo") : t("Conectar ao Outlook")) : "")
     + " " + botaoAgenda(id, "excluir", t("Excluir"), null, "discreto"));
   var previa = el("div", {"class": "previa-msg"}, x.previa.map(function (a) {
-    return el("div", {"class": "previa-evento"}, el("div", {"class": "quando"}, dataBr(a.data, true) + " " + h(a.hora)) + el("strong", {}, h(a.titulo)) + (a.descricao !== "" ? el("pre", {}, h(a.descricao)) : ""));
+    return el("div", {"class": "previa-evento"}, el("div", {"class": "quando"}, dataBr(a.data, true) + " " + h(a.hora)) + el("strong", {"class": "ident"}, h(a.titulo)) + (a.descricao !== "" ? el("pre", {}, h(a.descricao)) : ""));
   }).join("") + (x.previa.length === 0 ? el("p", {"class": "nota"}, t("Nada previsto no período.")) : "")
     + el("p", {"class": "nota"}, x.tipo === "ics" ? t("{1} eventos no link agora.", {1: x.previstos}) : t("{1} eventos previstos; {2} já criados pelo sistema nesta agenda.", {1: x.previstos, 2: x.sincronizados})));
   return el("section", {"class": "cartao-config" + (x.ativa ? "" : " inativo"), "id": "agenda-" + id}, el("h2", {}, h(x.nome) + " " + el("span", {"class": "nota"}, h(x.tipo_nome)))
@@ -70,7 +72,7 @@ function quadroAgenda(x, d) {
 
 function carregarAgendas() {
   return api({recurso: "agendas"}).then(function (d) {
-    var res = el("div", {"class": "titulo-secao"}, el("h1", {}, t("Agendas")) + el("span", {"class": "nota"}, el("a", {"href": "avisos.php#para-onde"}, t("← Avisos")) + " · " + el("a", {"href": "destinos.php"}, t("Destinos"))));
+    var res = abasParaOnde("agendas.php");
     if (recadoAgendas !== "") {
       res += el("p", {"class": "acao"}, h(recadoAgendas));
       recadoAgendas = "";

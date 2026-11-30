@@ -1597,7 +1597,7 @@ As opções **da coleção** (cada coleção tem as suas) ficam em três página
 
 **As opções em três níveis.** Cada opção da coleção que não é do sistema inteiro (os horários, os limites, o gasto da bateria, o rodízio, a semana e a escala, os avisos, a foto do relógio nas mensagens, as telas: 45 ao todo) segue a hierarquia **sistema → usuário → coleção**: o **master** escolhe o padrão do sistema (na aba **Sistema** de cada página), cada **dono** escolhe o padrão das coleções dele (na aba **Minhas coleções**) e cada **coleção** pode escolher a dela. O mais específico prevalece; o de cima é só um padrão, nunca um bloqueio. Um campo vazio **herda** (o rótulo diz de onde vem o valor de agora: do usuário, do sistema ou o padrão de fábrica); nas listas, a primeira escolha é **Herdar (…)**; nos campos de hora e de número, o botão **Herdar** esvazia o campo. Vale também para os membros e para o cron, que seguem o dono da coleção. Coleção nova já nasce herdando tudo; as que já existiam seguem com o valor que tinham, e a migração v58 passa para o vazio os que estavam iguais ao padrão de fábrica (a v67 traz o rodízio ligado e o relógio de ontem para a mesma hierarquia). Mudar um padrão refaz o que depende dele em cada coleção que herda (o "fecha às" do pulso e do sol, o fim da escala inteligente, a hora em que o rodízio voltou); um horário de uso que deixaria alguma coleção com o fim antes do início é recusado e nada muda. Pela API: `config/salvar` com a chave da opção (a coleção), `dono[<chave>]` (o dono; ou `conta/alterar` com `opcoes[<chave>]`) e `padroes[<chave>]` (o sistema, só o master); `recurso=opcoes&grupo=<grupo>` traz as opções de um assunto (`rotina`, `limites`, `telas`, `rodizio` ou `avisos`) com a escolha de cada nível, o que herda e de onde, e `recurso=config` traz as da Configuração. Os três níveis podem ir no mesmo `config/salvar`, e tudo vai numa transação só: antes de gravar, o sistema calcula o que passaria a valer em cada coleção atingida (todas, no padrão do sistema; as do dono, no padrão dele), e se uma delas ficasse inválida o pedido inteiro é recusado, sem mudar nada (nem a hora em que o rodízio voltou). Um campo que o pedido não aceita é recusado com o pedido inteiro, e o erro diz o formato certo: `opcoes[<chave>]` é só do `conta/alterar`; `dono[<chave>]`, `padroes[<chave>]` e `parametros[<chave>]` são só do `config/salvar`. Os formatos de antes continuam valendo: `rodizio_ativo` e `recupera_ontem` soltos no `conta/alterar` (como `opcoes[...]`) e `parametros[rodizio_ativo]` e `parametros[recupera_ontem]` no `config/salvar` do master (como `padroes[...]`). As opções são de seis tipos: `hora` (HH:MM), `sim_nao` (`1` ligado, `0` desligado), `inteiro`, `decimal`, `enum` (um dos valores) e `lista` (vários dos valores, separados por vírgula, na ordem em que valem; a `colunas_hoje` é uma lista); na leitura, cada opção traz também o texto do que vale (`efetivo_texto`: o `0` do sim/não é **Desligado**) e, no sim/não, o booleano `ligado`. O `recurso=config` traz, como antes da v67, a lista inteira das opções em cada nível (`opcoes`, `dono.opcoes` e `sistema.padroes`, com as permissões de sempre), também as do rodízio e dos avisos, e os `grupos` de todas elas, com o nome traduzido: quem percorre os grupos e mostra as opções de cada um (como o cliente da v66) vê todas, cada uma uma vez. O `grupos_pagina` diz os grupos que a página mostra (na Configuração, rotina, limites e telas): as do rodízio e dos avisos continuam nas páginas delas. O `recupera_ontem.origem` do `recurso=config` é `colecao`, `usuario` ou `sistema` (sem escolha em nenhum nível, `sistema`).
 
-**Um nível por vez.** Cada uma das três páginas mostra um nível por vez, pelas abas do alto: **Esta coleção** (o que vale nesta coleção), **Minhas coleções** (só o dono da coleção aberta: o padrão dele para as coleções de que é dono) e **Sistema** (só o master: o padrão do sistema). Assim cada opção aparece uma vez só na tela, e não a da coleção, a do dono e a do sistema uma embaixo da outra. Trocar de aba não perde o que você digitou, e o botão de salvar grava todos os níveis de uma vez. Quem não é dono nem master vê só a coleção, sem abas. No menu, **Configuração › Minhas coleções** abre direto a aba do dono. Em **Minha conta** fica só o que é da pessoa (o e-mail, o idioma, o fuso, a senha, o servidor de e-mail próprio), com o caminho para a aba **Minhas coleções** de cada página.
+**Um nível por vez.** Cada uma das três páginas mostra um nível por vez, pelas abas do alto: **Esta coleção** (o que vale nesta coleção), **Minhas coleções** (só o dono da coleção aberta: o padrão dele para as coleções de que é dono) e **Sistema** (só o master: o padrão do sistema). Assim cada opção aparece uma vez só na tela, e não a da coleção, a do dono e a do sistema uma embaixo da outra. Trocar de aba não perde o que você digitou, e o botão de salvar grava todos os níveis de uma vez. Quem não é dono nem master vê só a coleção, sem abas. No menu, **Configuração › Minhas coleções** abre direto a aba do dono. Em **Minha conta** fica só o que é da pessoa (o e-mail, o Telegram, o idioma, o fuso, a senha, o resumo dos servidores de e-mail), com o caminho para a aba **Minhas coleções** de cada página.
 
 Ficam de fora, de propósito: o que é do sistema inteiro por natureza (a força da senha, o endereço do sistema, as rodadas do cron e os parâmetros de operação, na página **Sistema**), o idioma e o fuso (seguem a pessoa que olha: a escolha dela, depois a da coleção, depois a do sistema) e o que só pode ficar no `config.php` (o banco, as chaves, as pastas e o e-mail).
 
@@ -1675,16 +1675,24 @@ No alto da página **Avisos**, o quadro **Ajustes dos avisos** traz as opções 
 
 Tudo o que o sistema lembra fica junto na página **Avisos** (no menu), em três partes: os **avisos dos relógios** (os que ele
 calcula sozinho pelos dados de cada um: dar corda, carregar, trocar a pilha...), os **lembretes** (os eventos personalizados,
-abaixo) e **Para onde vão**, o resumo dos destinos e das agendas, que têm páginas próprias:
+abaixo) e **Para onde vão**, o resumo dos destinos e das agendas. O cadastro deles fica em **Avisos › Para onde vão**, quatro
+abas numa barra só (cada uma é uma página, e a de agora fica marcada):
+
+| Aba | O que tem |
+|---|---|
+| **Destinos** (`destinos.php`) | os destinos das mensagens da coleção, quantos quiser: webhooks, e-mails, Web Push e Telegram |
+| **Calendários** (`agendas.php`) | as agendas: Google, CalDAV, Outlook e o link ICS, quantas quiser |
+| **Servidores de e-mail** (`servidores_email.php`) | os seus servidores de e-mail (o Gmail, o Outlook, o do provedor), quantos quiser, um deles o **padrão** |
+| **O que vai para onde** (`para_onde.php`) | a tabela dos tipos de mensagem (linhas) pelos destinos e calendários (colunas): um clique em cada casa manda ou tira aquele tipo dali; a última linha escolhe a foto de cada destino |
 
 - **Destinos** (`destinos.php`): para onde vão as mensagens da coleção, cada um com o seu idioma e o seu fuso horário (das horas no texto). Cada destino é um **webhook** (um pedido HTTP:
-  o n8n, o Home Assistant, qualquer ponte), um **e-mail** (pelo servidor de e-mail do dono da coleção, em Minha conta, senão pelo do `config.php`), o **Web
-  Push** (as notificações no celular e no navegador de alguém que vê a coleção) ou o **Telegram** (o bot e o chat: manda o texto pelo bot e, com a foto ligada, a foto do relógio junto). Cada um tem o nome, **Ligado**, o **idioma**,
+  o n8n, o Home Assistant, qualquer ponte), um **e-mail** (por um servidor de e-mail do dono da coleção, o que o destino escolhe em **Sai pelo servidor**; vazio, o padrão dele; sem nenhum, o do `config.php`), o **Web
+  Push** (as notificações no celular e no navegador de alguém que vê a coleção) ou o **Telegram** (o bot e o chat: manda o texto pelo bot e, com a foto ligada, a foto do relógio junto). Cada um tem o nome, **Ligado**, o **idioma**, a **Foto do relógio** (segue a opção do serviço, ou **Vai** e **Não vai** só nele),
   a **mensagem padrão** (com as âncoras `{acao}`, `{relogio}`, `{motivo}`, `{carga}`, `{ate}`, `{link}`...; o botão **Inserir
   âncora** mostra todas) e **O que recebe**: cada tipo de aviso (o relógio do dia, a véspera, cada aviso do cadastro e cada
   evento personalizado), com o **Personalizar**, que abre o texto próprio daquele aviso naquele destino. **Mandar um teste**,
   **Mandar a da manhã agora** e **Mandar a da noite agora** testam na hora, e **Como sai hoje** mostra o texto de cada horário
-  (e, com a foto ligada, de qual relógio ela vai).
+  (e, com a foto ligada, de qual relógio ela vai; no webhook, a **Prévia do pedido**, abaixo).
 - **Agendas** (`agendas.php`): o **Google Agenda**, um **CalDAV** (Nextcloud, **iCloud**, Fastmail), o **Outlook** (Microsoft
   365, Outlook.com) ou um **link ICS** (um endereço para assinar em qualquer app de agenda, até no Google e no Outlook). Cada
   uma tem o nome, **Ligada**, **Eventos até quantos dias à frente** (30 numa nova), o idioma, o **modelo do evento** (a
@@ -1692,15 +1700,52 @@ abaixo) e **Para onde vão**, o resumo dos destinos e das agendas, que têm pág
   a 10 minutos) e **Remover evento de teste**; embaixo, **O que tem de estar nela agora**. O sistema cria, atualiza e apaga só
   os eventos que ele mesmo criou; os que já passaram ficam, como histórico.
 
-As senhas, as chaves e os tokens das agendas, o token do bot do Telegram e os cabeçalhos dos webhooks ficam **cifrados no
-banco** e nunca voltam para a tela. Como configurar cada serviço no servidor: veja [Destinos e agendas no servidor](#destinos-e-agendas-no-servidor).
+- **Servidores de e-mail** (`servidores_email.php`): cada servidor tem o nome (como Meu Gmail), **Padrão**, o servidor SMTP, a
+  porta, a segurança, o usuário, a senha e o remetente, com **Testar a conexão (sem mandar nada)** e **Mandar um e-mail de
+  teste**. O padrão leva os seus convites, os pedidos de acesso, o **Esqueci a senha** e os destinos de e-mail que não escolhem
+  outro; o primeiro que você cadastra já é o padrão, e excluído o padrão, o primeiro dos outros (pelo nome) vira. Excluído um
+  servidor, os destinos que saíam por ele voltam ao padrão. Os servidores são **de cada pessoa** (os destinos de e-mail de uma
+  coleção escolhem entre os do dono dela). Quem tinha o servidor próprio de antes (um só, em Minha conta) o encontra como
+  **Meu servidor**, o padrão.
+- **O que vai para onde** (`para_onde.php`): uma tabela só, com o relógio do dia, a véspera, cada aviso e cada evento nas
+  linhas e cada destino e calendário nas colunas. A casa com ✓ vai; com —, não; o clique grava o contrário na hora (o texto
+  de cada um, o modelo próprio, fica como estava). A última linha, **Foto do relógio**, tem em cada destino a lista **Segue o
+  serviço**, **Vai** e **Não vai**.
+
+#### O webhook: Para quem, o {telegram} e os tipos de arquivo
+
+| No webhook | O que faz |
+|---|---|
+| **Para quem** | as pessoas que veem a coleção, cada uma com a caixa: sai **um pedido para cada pessoa marcada**, com o `{telegram}` dela. Nenhuma marcada: vai para o dono da coleção. A tabela mostra quem tem o Telegram cadastrado. |
+| `{telegram}` | o **Telegram da pessoa**, o campo **Telegram** de **Minha conta**: o @ do usuário (como `@maria_silva`) ou o número da conversa (como `123456789`). Quem não tem fica de fora do envio, e o erro do envio diz quem foi. |
+| **Tipos de arquivo** | uma linha por tipo (**Imagem**, **Documento**, **Vídeo**, **Áudio**): **Envia** (se o arquivo daquele tipo vai) e o valor do `{arquivo_tipo}` (o que a sua ponte espera, como `foto` ou `documento`; vazio: o de fábrica, `foto`, `documento`, `video`, `audio`). Hoje vai só a foto do relógio (uma imagem); os outros ficam prontos para os próximos arquivos. |
+| `{arquivo_tipo}` | o valor do tipo do arquivo que vai junto; sem arquivo, vazio. |
+| **Prévia do pedido** | em **Como sai hoje**, recolhida: para cada pessoa, o método, o endereço e os campos já trocados (com o `{telegram}` e o `{mensagem}` de verdade), o arquivo (o nome, o tipo e o tamanho) e os nomes dos cabeçalhos (o valor nunca aparece); a pessoa sem o Telegram aparece com o motivo. Quem monta é a API. |
+
+As âncoras `{titulo}`, `{mensagem}`, `{imagem}`, `{telegram}` e `{arquivo_tipo}` valem nos campos, no corpo JSON e no
+endereço (na URL, já codificadas). Um exemplo, a ponte de alertas do Telegram (um `alerta.php` que recebe multipart):
+
+| Campo | Valor | Quando vai |
+|---|---|---|
+| `destinatario` | `{telegram}` | sempre |
+| `mensagem` | `{mensagem}` | só sem o arquivo |
+| `conteudo` | `{mensagem}` | só com o arquivo |
+| `tipo_anexo` | `{arquivo_tipo}` | só com o arquivo |
+
+Com o **Campo do arquivo** `anexo`, a Imagem com o valor `foto` e a Maria e o João em **Para quem**, saem dois pedidos: o da
+Maria com `destinatario=@maria_silva`, `conteudo` (o texto), `tipo_anexo=foto` e a foto em `anexo`; o do João, igual, com o
+Telegram dele.
+
+As senhas, as chaves e os tokens das agendas, o token do bot do Telegram, as senhas dos servidores de e-mail e os cabeçalhos
+dos webhooks ficam **cifrados no banco** e nunca voltam para a tela. Como configurar cada serviço no servidor: veja [Destinos e agendas no servidor](#destinos-e-agendas-no-servidor).
 
 #### A foto do relógio nas mensagens
 
 Cada mensagem pode levar a **foto do relógio** dela: o do dia, de manhã; o de amanhã, à noite; o do aviso, na hora (o relógio
 do primeiro item que o destino recebe, se ele tem foto). Liga-se **por serviço**, nos **Ajustes dos avisos** (página
 **Avisos**), nos três níveis de sempre (**Esta coleção**, **Minhas coleções** e **Sistema**): `imagem_telegram`,
-`imagem_email`, `imagem_push` e `imagem_webhook`, todas desligadas de fábrica.
+`imagem_email`, `imagem_push` e `imagem_webhook`, todas desligadas de fábrica. Cada destino pode ainda escolher só para ele
+(**Foto do relógio**: **Vai** ou **Não vai**), por cima da opção do serviço.
 
 | Serviço | Como a foto vai |
 |---|---|
@@ -1712,7 +1757,7 @@ do primeiro item que o destino recebe, se ele tem foto). Liga-se **por serviço*
 O Web Push e o webhook levam um **link**, não a foto: um endereço público e assinado (`api.php?recurso=imagem&...`), que
 abre sem login, vale **7 dias** e mostra só aquela foto. Ele precisa do endereço do sistema (**Sistema › Endereço do
 sistema**); sem ele, o cron não tem como montar o link, e a mensagem sai sem a foto. Na página **Destinos**, cada destino
-diz se a foto vai junto, e **Como sai hoje** mostra de qual relógio.
+diz se a foto vai junto (e se é a escolha dele ou a do serviço), e **Como sai hoje** mostra de qual relógio.
 
 **Lembretes** (os eventos personalizados, na página **Avisos**): lembretes seus (limpar as pulseiras, revisar a coleção), com nome, quando
 disparam (uma vez, todo dia, em dias da semana, num dia do mês ou a cada N dias), a hora e, se quiser, um relógio. A tabela
@@ -1973,8 +2018,10 @@ No computador, todas as páginas usam a largura toda da janela, com uma margem m
 | **Histórico** (`historico.php`) | A linha do tempo de um relógio: em uso pelo rodízio, em uso fora do plano (no pulso sem ser o relógio do dia), no winder, no sol, em repouso, e cada corda, carga e troca de pilha. Mostra quanto tempo e que porcentagem ficou em cada estado, com filtro de período e de estado. |
 | **Avisos** (`avisos.php`) | Tudo o que o sistema lembra, num lugar só: o quadro **Ajustes dos avisos** (o Encostado e a vistoria, nas abas de nível), os **avisos dos relógios** (o cadastro: a fórmula da data, a antecedência, o texto, o lançamento que resolve, *na hora*...), os **lembretes** (os eventos personalizados, com hora e repetição) e **Para onde vão** (os destinos das mensagens e as agendas, com os links das páginas deles). Veja [Mensagens e agendas](#mensagens-e-agendas). |
 | **Configuração** (`configuracao.php`) | As opções da coleção (a rotina do dia, os limites e as contas, as telas, o idioma), nas abas **Esta coleção**, **Minhas coleções** (o dono) e **Sistema** (o master), o resumo dos avisos, dos lembretes e das mensagens (com o caminho para a página **Avisos**) e o botão que aplica as migrações do banco. Veja [A Configuração, opção por opção](#a-configuração-opção-por-opção). |
-| **Destinos** (`destinos.php`, aberta pela página Avisos) | Para onde vão as mensagens da coleção: cada webhook, e-mail, Web Push ou Telegram, com a mensagem, o idioma, o que recebe, os testes e como sai hoje. Veja [Mensagens e agendas](#mensagens-e-agendas). |
-| **Agendas** (`agendas.php`, aberta pela página Avisos) | As agendas da coleção (Google, CalDAV, Outlook, link ICS), com o modelo do evento, o que recebe, a sincronização, o evento de teste e o que tem de estar nela agora. |
+| **Destinos** (`destinos.php`, aba de **Avisos › Para onde vão**) | Para onde vão as mensagens da coleção: cada webhook (com **Para quem**, os **Tipos de arquivo** e a **Prévia do pedido**), e-mail (com o servidor por que sai), Web Push ou Telegram, com a mensagem, o idioma, a foto do relógio, o que recebe, os testes e como sai hoje. Veja [Mensagens e agendas](#mensagens-e-agendas). |
+| **Calendários** (`agendas.php`, aba de **Avisos › Para onde vão**) | As agendas da coleção (Google, CalDAV, Outlook, link ICS), com o modelo do evento, o que recebe, a sincronização, o evento de teste e o que tem de estar nela agora. |
+| **Servidores de e-mail** (`servidores_email.php`, aba de **Avisos › Para onde vão**) | Os seus servidores de e-mail, quantos quiser, um deles o padrão, cada um com o teste da conexão e o e-mail de teste. |
+| **O que vai para onde** (`para_onde.php`, aba de **Avisos › Para onde vão**) | A tabela dos tipos de mensagem pelos destinos e calendários, um clique em cada casa, e a foto do relógio de cada destino. |
 | **Modos de rodízio** (`modos.php`, menu **Rodízio**) | Os modos de rodízio: a tabela (o modo ativo marcado, o tipo, o critério, as semanas e de onde escolhe) com **Editar**, **Ativar** e **Excluir**, e o formulário de um modo, com a tela do tipo dele: o nome e o tipo; de onde escolher (por trecho ou por dia da semana), o período da escala ou o roteiro escrito à mão com **Testar em todos os relógios**; as semanas à frente (com a lista das semanas); o critério de escolha e o ciclo; e, nos tipos prontos, o roteiro gerado (só leitura, com **copiar este roteiro** para um Personalizado). Veja [Os modos de rodízio](#os-modos-de-rodízio). |
 | **Simulador** (`simulador.php`, menu **Rodízio**) | Compara cenários (um modo com a forma, o ciclo, as semanas, os dias da escala, a garantia e os relógios do sorteio que você quiser) no mesmo período, sem gravar nada: a comparação com o melhor de cada medida, os dias lado a lado e cada relógio. **Aplicar este** grava o escolhido igual ao simulado. Veja [O simulador](#o-simulador). |
 | **Ajustes do rodízio** (`rodizio.php`, menu **Rodízio**) | As opções do rodízio (o rodízio ligado, o relógio de ontem, a folga, a troca no próprio dia, a semana e a escala, o sorteio e a garantia), nas mesmas três abas da Configuração. Veja [Ajustes do rodízio](#ajustes-do-rodízio). |
@@ -2230,7 +2277,7 @@ curl -u usuario:senha -G "http://servidor/relojoeiro/api.php" -d recurso=calcula
 | `autonomia` | quanto cada relógio dura, em segundos, enxuto para sistemas de fora (`relogio=` um id ou vários; sem ele, todos) |
 | `historico` | a linha do tempo de um relógio, com o tempo em cada estado. `relogio=` (um id ou vários; `relogio_id` também vale; sem ele, todos), `de=` e `ate=` (data, ou data e hora: entra o trecho que cruza o período), `estado=` (`rodizio`, `pulso`, `repouso`, `marca` ou um tipo de sessão como `winder` e `sol`; um ou vários; `linha_estado` também vale), `ordem=` (`desc`, o padrão, ou `asc`), `limite=` (padrão 100, máximo 1000) e `pagina=` |
 | `criterios` | os conjuntos de critérios e a nota de cada relógio com a conta |
-| `eventos`, `destinos`, `agendas` | os eventos personalizados; os destinos das mensagens, com o que cada um recebe e a prévia de hoje; as agendas, com o que tem de estar em cada uma |
+| `eventos`, `destinos`, `agendas`, `para_onde` | os eventos personalizados; os destinos das mensagens, com o que cada um recebe e a prévia de hoje (no webhook, a prévia do pedido), os servidores de e-mail do dono e quem vê a coleção; as agendas, com o que tem de estar em cada uma; O que vai para onde (os tipos de mensagem pelos destinos e agendas, e a foto de cada destino) |
 | `ics` | o calendário de uma agenda do tipo link ICS (sem login, pela chave do link) |
 | `config`, `cron` | a configuração da coleção (com o resumo dos destinos e das agendas e a situação do cron: nunca rodou, parado ou rodando); as execuções do cron, com o resumo do período. No `cron`: `de=` e `ate=` (data, ou data e hora), `situacao=` (`atividade`, o padrão; `erro`, `nada` ou `todas`), `busca=` (texto no registro), `limite=` (padrão 100, máximo 1000) e `pagina=`; cada um também vale com `cron_` na frente (`cron_de`...) |
 | `opcoes` | as opções da coleção de um assunto (`grupo=`: `rotina`, `limites`, `telas`, `rodizio` ou `avisos`; um ou mais, separados por vírgula) nos três níveis: a coleção, o padrão do dono e o do sistema (cada nível com `pode_mudar`), e em cada opção a escolha, o que vale e de onde vem. É o que as páginas Ajustes do rodízio e Avisos leem |
@@ -2257,7 +2304,7 @@ curl -u usuario:senha -G "http://servidor/relojoeiro/api.php" -d recurso=calcula
 | `sql` | só o master: o banco, o que o SQL pela API aceita agora, as tabelas e o registro das últimas execuções (`limite`); `tabela=`: as colunas dela |
 | `documento` | o arquivo de um documento (`id=<id>`): para mostrar (imagem, vídeo, áudio, PDF, texto) ou para baixar (o resto, ou com `baixar=1`); `mini=1` é a miniatura da foto. Atende pedaços (Range), para o vídeo avançar |
 | `usuarios`, `migracoes` | o master: o painel das contas, cada uma com o que tem e o hash da senha (para migrar com a mesma senha: veja [Os usuários e as senhas](#os-usuários-e-as-senhas)); os outros, só a própria conta; as migrações que faltam aplicar |
-| `conta`, `colecoes`, `aprovacoes` | Minha conta (as coleções, as árvores, os pedidos, os tokens, os aparelhos lembrados, os aparelhos do Web Push, o servidor de e-mail próprio; `parte=menu`: só o do menu); as coleções e as árvores; a página Aprovações |
+| `conta`, `colecoes`, `aprovacoes` | Minha conta (as coleções, as árvores, os pedidos, os tokens, os aparelhos lembrados, os aparelhos do Web Push, os servidores de e-mail; `parte=menu`: só o do menu); as coleções e as árvores; a página Aprovações |
 | `manifest`, `sw` | o aplicativo no celular, sem login: o manifesto (JSON; com o cookie do aparelho lembrado, o `start_url` já entra) e o *service worker* (JavaScript). Veja [O aplicativo no celular](#o-aplicativo-no-celular) |
 | `cadastro` | o cadastro aberto, sem login: se está aberto e o convite (`convite=<token>`); nenhuma lista de contas nem de coleções (o pedido de acesso é pelo código que o dono passou) |
 | `instalacao` | a situação da instalação: o banco, se está vazio, instalado e em dia, quantos usuários e o próximo passo. Responde também com o banco vazio, pelo token |
@@ -2300,10 +2347,10 @@ curl -u usuario:senha -G "http://servidor/relojoeiro/api.php" -d recurso=calcula
 | `formulas` | `nova`, `alterar`, `excluir` |
 | `criterios` | `conjunto_criar`, `conjunto_excluir`, `param_novo`, `param_excluir`, `param_pesos`, `sub_novo`, `sub_excluir`, `sub_medida`, `sub_mover`, `sub_pesos`, `faixas`, `ordem`, `restaurar` |
 | `config` | `salvar` (`<chave>`: a coleção; o dono também `dono[<chave>]`: o padrão das coleções dele; o master também `padroes[<chave>]`: o padrão do sistema, e `parametros[<chave>]`: os parâmetros de operação do sistema; tudo numa transação, e um campo que não é deste pedido recusa o pedido inteiro), `evento_salvar`, `evento_excluir` |
-| `destinos` | `salvar` (webhook, e-mail ou Web Push, com o que recebe), `testar` (`qual=`: texto, manhã ou noite), `excluir` |
-| `agendas` | `salvar` (Google, CalDAV, Outlook ou ICS), `sincronizar`, `teste_criar`, `teste_remover`, `novo_link` (ICS), `outlook_conectar`, `excluir` |
+| `destinos` | `salvar` (webhook, e-mail, Web Push ou Telegram, com o que recebe e a `foto`; o webhook com `pessoa_id[]`, `tipo_envia[<tipo>]` e `tipo_valor[<tipo>]`; o e-mail com `servidor_id`), `testar` (`qual=`: texto, manhã ou noite), `marcar` (`tipo`, `envia`: uma casa de O que vai para onde), `foto`, `excluir` |
+| `agendas` | `salvar` (Google, CalDAV, Outlook ou ICS), `marcar`, `sincronizar`, `teste_criar`, `teste_remover`, `novo_link` (ICS), `outlook_conectar`, `excluir` |
 | `usuarios` | `salvar` (com a `senha`, ou com o `senha_hash` de outro sistema; o primeiro usuário, pelo token, é o master) e, só o master: `alterar`, `oficializar`, `prorrogar`, `voltar_demo`, `bloquear`, `transferir`, `dar_acesso`, `excluir` |
-| `conta` | `alterar` (e-mail, idioma, `nivel`: o modo da interface, senha, `opcoes[<chave>]`: o padrão das coleções de que é dono; tudo numa transação, e um campo que não é deste pedido recusa o pedido inteiro), `token_criar`, `token_revogar`, `aparelho_lembrar` (o aplicativo no celular: a chave deste aparelho num cookie, que entra sem a senha), `aparelho_esquecer`, `push_inscrever`, `push_cancelar`, `push_testar`, `smtp_salvar` (o servidor de e-mail próprio; `proprio=0` volta ao do sistema), `smtp_testar`, `excluir`; só o master: `email_testar`, `vapid_gerar` |
+| `conta` | `alterar` (e-mail, idioma, `nivel`: o modo da interface, senha, `opcoes[<chave>]`: o padrão das coleções de que é dono; tudo numa transação, e um campo que não é deste pedido recusa o pedido inteiro), `token_criar`, `token_revogar`, `aparelho_lembrar` (o aplicativo no celular: a chave deste aparelho num cookie, que entra sem a senha), `aparelho_esquecer`, `push_inscrever`, `push_cancelar`, `push_testar`, `smtp_salvar` (o servidor de e-mail padrão; `proprio=0` o apaga), `smtp_testar`, `servidor_salvar`, `servidor_excluir` e `servidor_testar` (os servidores de e-mail, vários, um padrão), `excluir`; só o master: `email_testar`, `vapid_gerar` |
 | `colecoes` | `criar`, `renomear`, `excluir`, `arvore_copiar`, `arvore_renomear`, `arvore_excluir` |
 | `acessos`, `convites`, `pedidos` | `remover`, `sair`; `convidar`, `aprovar`, `recusar`, `reenviar`, `cancelar`, `aceitar`; `pedir`, `aprovar`, `recusar`, `cancelar` |
 | `cadastro` | sem login: `criar_conta`, `esqueci_senha`, `nova_senha` |
@@ -2537,7 +2584,7 @@ ligue, use a tela, leia o arquivo e desligue (ele cresce a cada pedido).
 
 ### Destinos e agendas no servidor
 
-Cada coleção cria os destinos e as agendas dela nas páginas **Destinos** e **Agendas**. O que precisa de configuração no servidor:
+Cada coleção cria os destinos e as agendas dela em **Avisos › Para onde vão** (as abas **Destinos** e **Calendários**). O que precisa de configuração no servidor:
 
 - **Telegram:** crie um bot com o @BotFather (ele dá o token) e descubra o seu `chat_id` (mande uma mensagem ao bot e abra
   `https://api.telegram.org/bot<token>/getUpdates`; num grupo, o número começa com `-100`; num canal, use o `@` dele, com o bot
@@ -2546,14 +2593,16 @@ Cada coleção cria os destinos e as agendas dela nas páginas **Destinos** e **
   `imagem_telegram` está ligada. O Telegram também funciona como **webhook** (o jeito de antes, que continua valendo):
   método `GET` ou `POST`, endereço `https://api.telegram.org/bot<token>/sendMessage`, os campos `chat_id` = o número e
   `text` = `{mensagem}`; mas esse webhook manda só o texto, e a foto pede o destino Telegram. Qualquer outra ponte (n8n, Home
-  Assistant, o seu próprio endereço) funciona igual: o sistema manda `{titulo}`, `{mensagem}` e `{imagem}` onde você pôs, e
+  Assistant, o seu próprio endereço) funciona igual: o sistema manda `{titulo}`, `{mensagem}`, `{imagem}`, `{telegram}` e `{arquivo_tipo}` onde você pôs, e
   considera enviado se a resposta for 2xx. Mensagens longas são divididas em partes.
 - **Uma ponte que aceita anexo** (o seu próprio intermediário do Telegram, um n8n): recebe a foto como arquivo. No webhook,
   método `POST`, formato **multipart**, o **Campo do arquivo** com o nome que a ponte espera (por exemplo, `anexo`), o
   **Tamanho máximo do arquivo** que ela aceita (por exemplo, 2048 KB), o token dela num **cabeçalho** (fica cifrado) e, em
   cada campo, **quando** ele vai: **sempre** (o destinatário), **só com o arquivo** (o tipo do anexo, a legenda com
   `{mensagem}`) ou **só sem o arquivo** (o texto de sempre). Com a `imagem_webhook` ligada e o relógio com foto, vai um
-  pedido com a foto e os campos dela; sem foto, ou maior que o limite, vai só o texto.
+  pedido com a foto e os campos dela; sem foto, ou maior que o limite, vai só o texto. Para mandar a cada pessoa no Telegram
+  dela, ponha `{telegram}` no destinatário e marque as pessoas em **Para quem** (cada uma põe o Telegram em **Minha conta**);
+  o tipo do anexo pode vir do `{arquivo_tipo}` (a tabela **Tipos de arquivo**).
 - **E-mail:** o servidor SMTP no `config.php` (`SMTP_HOST`, a porta, a segurança, o usuário e a senha; no Gmail e no Outlook,
   uma senha de app) e o `EMAIL_REMETENTE`; ou `EMAIL_METODO = "mail"`, com um sendmail no servidor. Com o `IMAP_*`, cada e-mail
   enviado ganha uma cópia em Enviados. O master testa na página **Sistema**, em **Servidor de e-mail**: o quadro mostra o que o sistema
@@ -2562,13 +2611,15 @@ Cada coleção cria os destinos e as agendas dela nas páginas **Destinos** e **
   **Testar as conexões** entra no SMTP, no IMAP (e confere a pasta Enviados) e no POP sem mandar nada; **Mandar um e-mail de
   teste** manda de verdade para o endereço que você puser. Depois, aparecem o resultado de cada parte e a **conversa com os
   servidores**, linha a linha (sem a senha), para achar onde parou.
-- **O seu próprio servidor de e-mail:** por padrão, os e-mails que cada pessoa manda (os destinos de e-mail das coleções dela,
-  os convites, os pedidos de acesso e as respostas a eles) saem pelo servidor do sistema. Quem preferir usa o seu, em
-  **Minha conta › Envio dos meus e-mails**: **O meu servidor (SMTP)**, o servidor, a porta, a segurança, o usuário, a senha
-  e o remetente (no Gmail: `smtp.gmail.com`, 587, TLS, o seu e-mail e uma senha de app; no Outlook:
-  `smtp-mail.outlook.com`, 587, TLS). A senha fica cifrada no banco e não aparece de novo (em branco, mantém a gravada);
-  **Mandar um e-mail de teste** confere. **O servidor do sistema** volta ao padrão. Quem não é o master só usa servidores da
-  internet, nada da rede do servidor; a cópia em Enviados (o `IMAP_*`) é só do servidor do sistema.
+- **Os seus próprios servidores de e-mail:** por padrão, os e-mails que cada pessoa manda (os destinos de e-mail das coleções
+  dela, os convites, os pedidos de acesso e as respostas a eles) saem pelo servidor do sistema. Quem preferir cadastra os
+  seus, quantos quiser, em **Avisos › Para onde vão › Servidores de e-mail**: o nome, **Padrão**, o servidor, a porta, a
+  segurança, o usuário, a senha e o remetente (no Gmail: `smtp.gmail.com`, 587, TLS, o seu e-mail e uma senha de app; no
+  Outlook: `smtp-mail.outlook.com`, 587, TLS). O padrão leva os convites, os pedidos e o Esqueci a senha; cada destino de
+  e-mail escolhe por qual sai. A senha fica cifrada no banco e não aparece de novo (em branco, mantém a gravada); **Mandar um
+  e-mail de teste** confere cada um. Sem nenhum, volta o servidor do sistema. **Minha conta › Envio dos meus e-mails** mostra
+  por onde os seus e-mails saem agora e leva ao cadastro. Quem não é o master só usa servidores da internet, nada da rede do
+  servidor; a cópia em Enviados (o `IMAP_*`) é só do servidor do sistema.
 - **Web Push:** o site tem de abrir por **https**. O master gera as chaves em **Minha conta › Chaves do Web Push** e copia as
   duas linhas para o `config.php`. Depois, cada pessoa liga as notificações no aparelho dela, em **Minha conta**
   (no iPhone, primeiro adicione o site à tela de início), e um destino Web Push manda para os aparelhos de quem ele aponta.
@@ -2631,6 +2682,13 @@ mensagens não precisam de tabela: nascem desligadas nos três níveis.
 **O webhook com arquivo (v71).** Acrescenta ao webhook o formato `multipart`, o campo do arquivo e o tamanho máximo dele, e a
 cada campo do webhook o **quando** (sempre, só com o arquivo, só sem ele). Os webhooks que já existem continuam iguais: os
 campos, sempre, e nenhum arquivo.
+
+**Avisos › Para onde vão (v72).** Os servidores de e-mail viram vários por pessoa (a tabela `email_servidor`, com o nome e o
+padrão): o servidor próprio de antes (a `usuario_smtp`, um por pessoa) vira o primeiro, **Meu servidor**, o padrão, com a senha
+como estava, e a tabela velha sai. O destino de e-mail ganha o servidor por que sai (vazio: o padrão); todo destino ganha a
+foto própria (vazia: segue a opção do serviço); o webhook ganha os tipos de arquivo (`destino_webhook_tipo`) e o Para quem
+(`destino_pessoa`); e a pessoa, o Telegram (`usuario.telegram`). Os destinos que já existem continuam iguais: a foto pela
+opção, todos os tipos de arquivo indo com o valor de fábrica e o webhook para o dono.
 
 O `schema.sql` e cada migração são **um arquivo só para os quatro bancos**: a estrutura (`CREATE TABLE`, `ALTER TABLE`) é
 escrita no dialeto do MySQL, e o [`banco.php`](banco.php) traduz para o Postgres, o SQLite e o Firebird (`AUTO_INCREMENT`,
@@ -3062,7 +3120,7 @@ maiores, que nenhum `CHECK` alcança) e as das ligações opcionais.
 | [`banco.php`](banco.php) | o banco: a conexão com o MySQL, o Postgres, o SQLite ou o Firebird, e a tradução do SQL de um para outro |
 | [`operacoes.php`](operacoes.php) | as regras de cada gravação: validações e mensagens |
 | [`cron.php`](cron.php) | o plano, a sessão do dia, as rodadas da manhã e da noite, os eventos, a agenda e a manutenção dos documentos |
-| `index.php`, `plano.php`, `desejos.php`, `estatisticas.php`, `hora.php`, `acessorios.php`, `winders.php`, `programas.php`, `movimentos.php`, `galeria.php`, `passaporte.php`, `ficha.php`, `documentos.php`, `historico.php`, `avisos.php`, `modos.php`, `configuracao.php`, `destinos.php`, `agendas.php`, `criterios.php`, `grupos.php`, `cadastros.php`, `execucoes.php`, `conta.php`, `aprovacoes.php`, `usuarios.php`, `cadastro.php` | as páginas (só o esqueleto; a `cadastro.php` é a pública) |
+| `index.php`, `plano.php`, `desejos.php`, `estatisticas.php`, `hora.php`, `acessorios.php`, `winders.php`, `programas.php`, `movimentos.php`, `galeria.php`, `passaporte.php`, `ficha.php`, `documentos.php`, `historico.php`, `avisos.php`, `modos.php`, `configuracao.php`, `destinos.php`, `agendas.php`, `servidores_email.php`, `para_onde.php`, `criterios.php`, `grupos.php`, `cadastros.php`, `execucoes.php`, `conta.php`, `aprovacoes.php`, `usuarios.php`, `cadastro.php` | as páginas (só o esqueleto; a `cadastro.php` é a pública) |
 | `relojinho.js` | o reloginho da barra e do favicon: 24 tipos de relógio desenhados em canvas, com a hora certa, um por hora (na ordem, sorteado ou sem repetir) |
 | `sw.js`, `offline.html`, `icone-*.png` | o aplicativo no celular: o *service worker* (entregue por `recurso=sw`, com a versão na frente: o cache das telas, a página sem conexão e o Web Push), a página **Sem conexão** e os ícones (192, 512 e 180 px) |
 | `ajuda.php` | a página de ajuda: só o esqueleto; o `ajuda.js` pede o texto à API (`recurso=manual`: as seções do README para quem usa, já em HTML, convertidas no `lib.php`) |

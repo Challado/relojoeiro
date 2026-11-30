@@ -1,4 +1,4 @@
-<!-- origem: 828c8b5e50d3e4faa9848658de4821969a345e44 -->
+<!-- origem: 9cef283e1a904417b7e5f44e3a7fc7ce1043c20d -->
 <!-- parte 1 -->
 # ⌚ Relojoeiro — Relógios 2
 
@@ -157,7 +157,7 @@ curl -u utilisateur:motdepasse -G "http://serveur/relojoeiro/api.php" -d recurso
 | `autonomia` | combien de temps tient chaque montre, en secondes, épuré pour les systèmes extérieurs (`relogio=` un id ou plusieurs ; sans lui, toutes) |
 | `historico` | la chronologie d'une montre, avec le temps dans chaque état. `relogio=` (un id ou plusieurs ; `relogio_id` vaut aussi ; sans lui, toutes), `de=` et `ate=` (date, ou date et heure : la période qui croise l'intervalle entre), `estado=` (`rodizio`, `pulso`, `repouso`, `marca` ou un type de session comme `winder` et `sol` ; un ou plusieurs ; `linha_estado` vaut aussi), `ordem=` (`desc`, par défaut, ou `asc`), `limite=` (par défaut 100, maximum 1000) et `pagina=` |
 | `criterios` | les ensembles de critères et la note de chaque montre avec le calcul |
-| `eventos`, `destinos`, `agendas` | les événements personnalisés ; les destinations des messages, avec ce que chacune reçoit et l'aperçu du jour ; les agendas, avec ce qui doit être dans chacune |
+| `eventos`, `destinos`, `agendas`, `para_onde` | les événements personnalisés ; les destinations des messages, avec ce que chacune reçoit et l'aperçu du jour (dans le webhook, l'aperçu de la requête), les serveurs d'e-mail du propriétaire et qui voit la collection ; les agendas, avec ce qui doit être dans chacune ; Ce qui va où (les types de message par destination et agenda, et la photo de chaque destination) |
 | `ics` | le calendrier d'une agenda de type lien ICS (sans identifiant, par la clé du lien) |
 | `config`, `cron` | la configuration de la collection (avec le résumé des destinations et des agendas et l'état du cron : jamais exécuté, arrêté ou en marche) ; les exécutions du cron, avec le résumé de la période. Dans `cron` : `de=` et `ate=` (date, ou date et heure), `situacao=` (`atividade`, par défaut ; `erro`, `nada` ou `todas`), `busca=` (texte dans le journal), `limite=` (100 par défaut, 1000 au maximum) et `pagina=` ; chacun vaut aussi avec `cron_` devant (`cron_de`...) |
 | `opcoes` | les options de la collection d'un sujet (`grupo=` : `rotina`, `limites`, `telas`, `rodizio` ou `avisos` ; un ou plusieurs, séparés par des virgules) aux trois niveaux : la collection, la valeur par défaut du propriétaire et celle du système (chaque niveau avec `pode_mudar`), et pour chaque option le choix, ce qui s'applique et d'où cela vient. C'est ce que lisent les pages Réglages de la rotation et Alertes |
@@ -184,7 +184,7 @@ curl -u utilisateur:motdepasse -G "http://serveur/relojoeiro/api.php" -d recurso
 | `sql` | seulement le master : la base, ce que le SQL par l'API accepte maintenant, les tables et le journal des dernières exécutions (`limite`) ; `tabela=` : ses colonnes |
 | `documento` | le fichier d'un document (`id=<id>`) : pour afficher (image, vidéo, audio, PDF, texte) ou pour télécharger (le reste, ou avec `baixar=1`) ; `mini=1` est la vignette de la photo. Il sert des morceaux (Range), pour que la vidéo avance |
 | `usuarios`, `migracoes` | le master : le panneau des comptes, chacun avec ce qu'il a et le hash du mot de passe (pour migrer avec le même mot de passe : voir [Les utilisateurs et les mots de passe](#os-usuários-e-as-senhas)) ; les autres, seulement leur propre compte ; les migrations qui restent à appliquer |
-| `conta`, `colecoes`, `aprovacoes` | Mon compte (les collections, les arbres, les demandes, les jetons, les appareils mémorisés, les appareils du Web Push, le serveur d'e-mail personnel ; `parte=menu` : seulement ce qu'utilise le menu) ; les collections et les arbres ; la page Approbations |
+| `conta`, `colecoes`, `aprovacoes` | Mon compte (les collections, les arbres, les demandes, les jetons, les appareils mémorisés, les appareils du Web Push, les serveurs d'e-mail ; `parte=menu` : seulement ce qu'utilise le menu) ; les collections et les arbres ; la page Approbations |
 | `manifest`, `sw` | l'application sur le téléphone, sans login : le manifeste (JSON ; avec le cookie de l'appareil mémorisé, le `start_url` entre déjà) et le *service worker* (JavaScript). Voir [L'application sur le téléphone](#o-aplicativo-no-celular) |
 | `cadastro` | l'inscription ouverte, sans identifiant : si elle est ouverte et l'invitation (`convite=<token>`) ; aucune liste de comptes ni de collections (la demande d'accès se fait par le code donné par le propriétaire) |
 | `instalacao` | la situation de l'installation : la base, si elle est vide, installée et à jour, combien d'utilisateurs et la prochaine étape. Répond aussi avec la base vide, avec le jeton |
@@ -227,10 +227,10 @@ curl -u utilisateur:motdepasse -G "http://serveur/relojoeiro/api.php" -d recurso
 | `formulas` | `nova`, `alterar`, `excluir` |
 | `criterios` | `conjunto_criar`, `conjunto_excluir`, `param_novo`, `param_excluir`, `param_pesos`, `sub_novo`, `sub_excluir`, `sub_medida`, `sub_mover`, `sub_pesos`, `faixas`, `ordem`, `restaurar` |
 | `config` | `salvar` (`<chave>` : la collection ; le propriétaire aussi `dono[<chave>]` : la valeur par défaut de ses collections ; le master aussi `padroes[<chave>]` : la valeur par défaut du système, et `parametros[<chave>]` : les paramètres de fonctionnement du système ; le tout dans une transaction, et un champ qui ne relève pas de cette requête refuse toute la requête), `evento_salvar`, `evento_excluir` |
-| `destinos` | `salvar` (webhook, e-mail ou Web Push, avec ce qu'elle reçoit), `testar` (`qual=` : texte, matin ou soir), `excluir` |
-| `agendas` | `salvar` (Google, CalDAV, Outlook ou ICS), `sincronizar`, `teste_criar`, `teste_remover`, `novo_link` (ICS), `outlook_conectar`, `excluir` |
+| `destinos` | `salvar` (webhook, e-mail, Web Push ou Telegram, avec ce qu'elle reçoit et la `foto` ; le webhook avec `pessoa_id[]`, `tipo_envia[<tipo>]` et `tipo_valor[<tipo>]` ; l'e-mail avec `servidor_id`), `testar` (`qual=` : texte, matin ou soir), `marcar` (`tipo`, `envia` : une case de Ce qui va où), `foto`, `excluir` |
+| `agendas` | `salvar` (Google, CalDAV, Outlook ou ICS), `marcar`, `sincronizar`, `teste_criar`, `teste_remover`, `novo_link` (ICS), `outlook_conectar`, `excluir` |
 | `usuarios` | `salvar` (avec le `senha`, ou avec le `senha_hash` d'un autre système ; le premier utilisateur, avec le jeton, est le master) et, seulement le master : `alterar`, `oficializar`, `prorrogar`, `voltar_demo`, `bloquear`, `transferir`, `dar_acesso`, `excluir` |
-| `conta` | `alterar` (e-mail, langue, `nivel` : le mode de l'interface, mot de passe, `opcoes[<chave>]` : la valeur par défaut des collections dont il est propriétaire ; le tout dans une transaction, et un champ qui ne relève pas de cette requête refuse toute la requête), `token_criar`, `token_revogar`, `aparelho_lembrar` (l'application sur le téléphone : la clé de cet appareil dans un cookie, qui entre sans le mot de passe), `aparelho_esquecer`, `push_inscrever`, `push_cancelar`, `push_testar`, `smtp_salvar` (le serveur d'e-mail personnel ; `proprio=0` revient à celui du système), `smtp_testar`, `excluir` ; seulement le master : `email_testar`, `vapid_gerar` |
+| `conta` | `alterar` (e-mail, langue, `nivel` : le mode de l'interface, mot de passe, `opcoes[<chave>]` : la valeur par défaut des collections dont il est propriétaire ; le tout dans une transaction, et un champ qui ne relève pas de cette requête refuse toute la requête), `token_criar`, `token_revogar`, `aparelho_lembrar` (l'application sur le téléphone : la clé de cet appareil dans un cookie, qui entre sans le mot de passe), `aparelho_esquecer`, `push_inscrever`, `push_cancelar`, `push_testar`, `smtp_salvar` (le serveur d'e-mail par défaut ; `proprio=0` le supprime), `smtp_testar`, `servidor_salvar`, `servidor_excluir` et `servidor_testar` (les serveurs d'e-mail, plusieurs, un par défaut), `excluir` ; seulement le master : `email_testar`, `vapid_gerar` |
 | `colecoes` | `criar`, `renomear`, `excluir`, `arvore_copiar`, `arvore_renomear`, `arvore_excluir` |
 | `acessos`, `convites`, `pedidos` | `remover`, `sair` ; `convidar`, `aprovar`, `recusar`, `reenviar`, `cancelar`, `aceitar` ; `pedir`, `aprovar`, `recusar`, `cancelar` |
 | `cadastro` | sans identifiant : `criar_conta`, `esqueci_senha`, `nova_senha` |
@@ -473,7 +473,7 @@ lesquelles se sont répétées, pour la vérification des requêtes (`testes/con
 
 ### Destinations et agendas sur le serveur {#destinos-e-agendas-no-servidor}
 
-Chaque collection crée ses destinations et ses agendas sur les pages **Destinations** et **Agendas**. Ce qui demande une
+Chaque collection crée ses destinations et ses agendas dans **Alertes › Où elles vont** (les onglets **Destinations** et **Agendas**). Ce qui demande une
 configuration sur le serveur :
 
 - **Telegram :** créez un bot avec @BotFather (il donne le jeton) et trouvez votre `chat_id` (envoyez un message au bot et
@@ -484,7 +484,7 @@ configuration sur le serveur :
   façon d'avant, qui reste valable) : méthode `GET` ou `POST`, adresse `https://api.telegram.org/bot<token>/sendMessage`, les
   champs `chat_id` = le numéro et `text` = `{mensagem}` ; mais le webhook n'envoie que le texte, et la photo demande la
   destination Telegram. N'importe quelle autre passerelle (n8n, Home Assistant, votre propre adresse) marche pareil : le
-  système envoie `{titulo}`, `{mensagem}` et `{imagem}` là où vous les avez mis, et considère l'envoi fait si la réponse est
+  système envoie `{titulo}`, `{mensagem}`, `{imagem}`, `{telegram}` et `{arquivo_tipo}` là où vous les avez mis, et considère l'envoi fait si la réponse est
   2xx. Les longs messages sont découpés en parties.
 - **Une passerelle qui accepte les pièces jointes** (votre propre intermédiaire Telegram, un n8n) : reçoit la photo comme
   fichier. Dans le webhook, méthode `POST`, format **multipart**, le **Champ du fichier** avec le nom que la passerelle attend
@@ -492,7 +492,7 @@ configuration sur le serveur :
   **en-tête** (enregistré chiffré) et, dans chaque champ, **quand** il part : **toujours** (le destinataire), **seulement avec
   le fichier** (le type de pièce jointe, la légende avec `{mensagem}`) ou **seulement sans le fichier** (le texte habituel).
   Avec `imagem_webhook` activée et la montre avec une photo, une requête part avec la photo et ses champs ; sans photo, ou
-  au-delà de la limite, seul le texte part.
+  au-delà de la limite, seul le texte part. Pour envoyer à chaque personne sur son propre Telegram, mettez `{telegram}` dans le destinataire et cochez les personnes dans **À qui** (chacune renseigne son Telegram dans **Mon compte**) ; le type de pièce jointe peut venir de `{arquivo_tipo}` (le tableau **Types de fichier**).
 - **E-mail :** le serveur SMTP dans le `config.php` (`SMTP_HOST`, le port, la sécurité, l'utilisateur et le mot de passe ;
   sur Gmail et Outlook, un mot de passe d'application) et l'`EMAIL_REMETENTE` ; ou `EMAIL_METODO = "mail"`, avec un sendmail
   sur le serveur. Avec les `IMAP_*`, chaque e-mail envoyé reçoit une copie dans Envoyés. Le master le teste sur la page **Système**,
@@ -502,14 +502,16 @@ configuration sur le serveur :
   l'IMAP (et vérifie le dossier Envoyés) et au POP sans rien envoyer ; **Envoyer un e-mail de test** envoie pour de vrai à
   l'adresse que vous tapez. Ensuite viennent le résultat de chaque partie et la **conversation avec les serveurs**, ligne par
   ligne (sans le mot de passe), pour trouver où cela s'est arrêté.
-- **Votre propre serveur d'e-mail :** par défaut, les e-mails que chaque personne envoie (les destinations e-mail de ses
-  collections, les invitations, les demandes d'accès et les réponses à celles-ci) partent par le serveur du système. Qui
-  préfère utilise le sien, dans **Mon compte › Envoi de mes e-mails** : **Mon serveur (SMTP)**, le serveur, le port, la
-  sécurité, l'utilisateur, le mot de passe et l'expéditeur (sur Gmail : `smtp.gmail.com`, 587, TLS, votre e-mail et un mot
-  de passe d'application ; sur Outlook : `smtp-mail.outlook.com`, 587, TLS). Le mot de passe est chiffré dans la base et
-  n'apparaît plus (laissé vide, il garde celui enregistré) ; **Envoyer un e-mail de test** le vérifie. **Le serveur du
-  système** revient au défaut. Qui n'est pas le master n'utilise que des serveurs d'internet, rien du réseau du serveur ; la
-  copie dans Envoyés (l'`IMAP_*`) ne vaut que pour le serveur du système.
+- **Vos propres serveurs d'e-mail :** par défaut, les e-mails que chaque personne envoie (les destinations e-mail de ses
+  collections, les invitations, les demandes d'accès et les réponses) partent par le serveur du système. Qui préfère ajoute les
+  siens, autant qu'il veut, dans **Alertes › Où elles vont › Serveurs d'e-mail** : le nom, **Par défaut**, le serveur, le port,
+  la sécurité, l'utilisateur, le mot de passe et l'expéditeur (sur Gmail : `smtp.gmail.com`, 587, TLS, votre e-mail et un mot
+  de passe d'application ; sur Outlook : `smtp-mail.outlook.com`, 587, TLS). Celui par défaut porte les invitations, les
+  demandes et le Mot de passe oublié ; chaque destination e-mail choisit par lequel elle part. Le mot de passe est chiffré dans
+  la base et ne réapparaît pas (vide, il garde l'enregistré) ; **Envoyer un e-mail de test** vérifie chacun. Sans aucun, le
+  serveur du système revient. **Mon compte › Envoi de mes e-mails** montre par où vos e-mails partent maintenant et mène à la
+  liste. Qui n'est pas le master n'utilise que des serveurs sur internet, rien du réseau du serveur ; la copie dans Envoyés
+  (l'`IMAP_*`) ne concerne que le serveur du système.
 - **Web Push :** le site doit s'ouvrir en **https**. Le master génère les clés dans **Mon compte › Clés du Web Push** et copie
   les deux lignes dans le `config.php`. Ensuite, chaque personne active les notifications sur son appareil, dans **Mon
   compte** (sur l'iPhone, ajoutez d'abord le site à l'écran d'accueil), et une destination Web Push envoie aux appareils de
@@ -580,6 +582,14 @@ options de la photo dans les messages n'ont pas besoin de table : elles naissent
 **Le webhook avec fichier (v71).** Ajoute au webhook le format `multipart`, le champ du fichier et sa taille maximale, et à
 chaque champ du webhook le **quand** (toujours, seulement avec le fichier, seulement sans lui). Les webhooks existants restent
 pareils : les champs, toujours, et aucun fichier.
+
+**Alertes › Où elles vont (v72).** Les serveurs d'e-mail deviennent plusieurs par personne (la table `email_servidor`, avec le
+nom et le serveur par défaut) : l'ancien serveur personnel (la `usuario_smtp`, un par personne) devient le premier, **Mon
+serveur**, celui par défaut, avec le mot de passe tel quel, et l'ancienne table disparaît. La destination e-mail gagne le
+serveur par lequel elle part (vide : celui par défaut) ; toute destination gagne son propre choix de photo (vide : suit l'option
+du service) ; le webhook gagne les types de fichier (`destino_webhook_tipo`) et le À qui (`destino_pessoa`) ; et la personne,
+le Telegram (`usuario.telegram`). Les destinations existantes restent identiques : la photo selon l'option, tous les types de
+fichier partant avec la valeur d'usine et le webhook vers le propriétaire.
 
 Le `schema.sql` et chaque migration sont **un seul fichier pour les quatre bases** : la structure (`CREATE TABLE`,
 `ALTER TABLE`) est écrite dans le dialecte de MySQL, et le [`banco.php`](banco.php) la traduit pour Postgres, SQLite et
@@ -765,7 +775,7 @@ vérifie aussi les cycles plus grands, qu'aucun `CHECK` n'atteint) et celles des
 | [`banco.php`](banco.php) | la base : la connexion à MySQL, Postgres, SQLite ou Firebird, et la traduction du SQL de l'une à l'autre |
 | [`operacoes.php`](operacoes.php) | les règles de chaque écriture : validations et messages |
 | [`cron.php`](cron.php) | le plan, la session du jour, les passages du matin et du soir, les événements, l'agenda et l'entretien des documents |
-| `index.php`, `plano.php`, `desejos.php`, `estatisticas.php`, `hora.php`, `acessorios.php`, `winders.php`, `programas.php`, `movimentos.php`, `galeria.php`, `passaporte.php`, `ficha.php`, `documentos.php`, `historico.php`, `avisos.php`, `modos.php`, `configuracao.php`, `destinos.php`, `agendas.php`, `criterios.php`, `grupos.php`, `cadastros.php`, `execucoes.php`, `conta.php`, `aprovacoes.php`, `usuarios.php`, `cadastro.php` | les pages (seulement le squelette ; `cadastro.php` est la page publique) |
+| `index.php`, `plano.php`, `desejos.php`, `estatisticas.php`, `hora.php`, `acessorios.php`, `winders.php`, `programas.php`, `movimentos.php`, `galeria.php`, `passaporte.php`, `ficha.php`, `documentos.php`, `historico.php`, `avisos.php`, `modos.php`, `configuracao.php`, `destinos.php`, `agendas.php`, `servidores_email.php`, `para_onde.php`, `criterios.php`, `grupos.php`, `cadastros.php`, `execucoes.php`, `conta.php`, `aprovacoes.php`, `usuarios.php`, `cadastro.php` | les pages (seulement le squelette ; `cadastro.php` est la page publique) |
 | `relojinho.js` | la petite montre de la barre et du favicon : 24 types de montre dessinés en canvas, à l'heure juste, une par heure (dans l'ordre, tirée ou sans répétition) |
 | `sw.js`, `offline.html`, `icone-*.png` | l'application sur le téléphone : le *service worker* (servi par `recurso=sw`, avec la version devant : le cache des écrans, la page sans connexion et le Web Push), la page **Pas de connexion** et les icônes (192, 512 et 180 px) |
 | `ajuda.php` | la page d'aide : seulement le squelette ; le `ajuda.js` demande le texte à l'API (`recurso=manual` : les sections du README pour les utilisateurs, déjà en HTML, converties dans le `lib.php`) |
