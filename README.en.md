@@ -1681,10 +1681,10 @@ At the top of the **Alerts** page, the **Alert settings** box holds the alert op
 |---|---|
 | **Idle alert: days without going on the wrist** (`encostado_dias`) | after how many days without going on the wrist a watch in the collection gets the **Idle** alert (in **Today is the day for**: *Idle*, *"the limit of days without going on the wrist was due 2d ago, 10/11/2026 18:00"*). From 1 to 3650. Default: 30. The alert is turned off in **Definitions › Alerts**. |
 | **Inspection: every how many days to check each watch (0 turns it off)** (`vistoria_dias`) | the periodic inspection: with a number of days, each active watch gets the **Inspection** alert that many days after the last inspection (with none, from the purchase date; without it, from the registration). From 0 to 3650. Default: 0 (off). See [The periodic inspection](#the-periodic-inspection). |
-| **Watch photo in Telegram messages** (`imagem_telegram`) | on, each message that goes out through a **Telegram** destination carries the photo of its watch, with the text in the caption. Default: off. See [The watch photo in messages](#the-watch-photo-in-messages). |
+| **Watch photo in Telegram messages** (`imagem_telegram`) | on, each message that goes out through a **Telegram** destination carries the photo of its watch (in the File-type field), with the text in the caption. Default: off. See [The watch photo in messages](#the-watch-photo-in-messages). |
 | **Watch photo in e-mails (attached)** (`imagem_email`) | on, each e-mail from an **e-mail** destination carries the watch photo attached. Default: off. |
 | **Watch photo in notifications (Web Push)** (`imagem_push`) | on, the **Web Push** notification shows the watch photo large, on the devices that show images. Default: off. |
-| **Watch photo in webhooks (the link in the {imagem} anchor)** (`imagem_webhook`) | on, the `{imagem}` anchor in a **webhook**'s fields and JSON body becomes the link to the watch photo; off, it stays empty. In a **multipart** webhook with the file field, the photo goes as a file. Default: off. |
+| **Watch photo in webhooks (the link in the {imagem} anchor)** (`imagem_webhook`) | on, the `{imagem}` placeholder in a **webhook**'s fields and JSON body becomes the link to the watch photo; off, it stays empty. In a **multipart** webhook with a **File**-type field, the photo goes as a file. Default: off. |
 
 ### Messages and calendars
 
@@ -1700,14 +1700,14 @@ tabs in a single bar (each one is a page, and the current one is highlighted):
 | **E-mail servers** (`servidores_email.php`) | your e-mail servers (Gmail, Outlook, the provider's), as many as you want, one of them the **default** |
 | **What goes where** (`para_onde.php`) | the table of message types (rows) by destinations and calendars (columns): one click on each cell sends or removes that type there; the last row chooses each destination's photo |
 
-- **Destinations** (`destinos.php`): where the collection's messages go, each with its own language and its own time zone (of the times in the text). Each destination is a **webhook** (an HTTP request:
-  n8n, Home Assistant, any bridge), an **e-mail** (through an e-mail server of the collection's owner, the one the destination chooses in **Goes out through the server**; empty, their default; with none, the one in `config.php`), **Web Push** (the
-  notifications on the phone and in the browser of someone who sees the collection) or **Telegram** (the bot and the chat: it sends the text through the bot and, with the photo on, the watch photo along). Each has the name, **On**, the
-  **language**, the **Watch photo** (follows the service option, or **Goes** and **Does not go** just for it), the **default message** (with the placeholders `{acao}`, `{relogio}`, `{motivo}`, `{carga}`, `{ate}`,
-  `{link}`...; the **Insert placeholder** button shows them all) and **What it receives**: each type of alert (the watch of the
-  day, the eve, each alert in the definitions and each custom event), with **Customize**, which opens that alert's own text on
-  that destination. **Send a test**, **Send the morning one now** and **Send the night one now** test right away, and **How it
-  goes out today** shows the text of each time (and, with the photo on, which watch it comes from; in the webhook, the **Request preview**, below).
+- **Destinations** (`destinos.php`): where the collection's messages go, each with its own language and its own time zone (of the times in the text). Each destination is a **way of sending** plus the **fields registered in it** (the [sending engine](#the-sending-engine-the-fields-the-limits-and-to-whom), below): a **webhook** (an HTTP request:
+  n8n, Home Assistant, any bridge), **Telegram** (the same HTTP request, which is born with the bot's fields), an **e-mail** (through an e-mail server of the collection's owner, the one the destination chooses in **Goes out through the server**; empty, their default; with none, the one in `config.php`) or **Web
+  Push** (the notifications on the phone and in the browser of those who see the collection). Each has the name, **On**, the **language**, the **Watch photo** (follows the service option, or **Goes** and **Does not go** just for it), **To whom**,
+  the **default message** (with the placeholders `{acao}`, `{relogio}`, `{motivo}`, `{carga}`, `{ate}`, `{link}`...; the **Insert
+  placeholder** button shows them all) and **What it receives**: each type of alert (the watch of the day, the eve, each alert in the definitions and each
+  custom event), with **Customize**, which opens that alert's own text on that destination. Then come the **Fields** and the **File rules**. **Send a test**,
+  **Send the morning one now** and **Send the night one now** test right away, and **How it goes out today** shows the text of each time
+  (with the photo on, which watch it comes from) and the **Send preview**.
 - **Calendars** (`agendas.php`): **Google Calendar**, a **CalDAV** (Nextcloud, **iCloud**, Fastmail), **Outlook** (Microsoft
   365, Outlook.com) or an **ICS link** (an address to subscribe to in any calendar app, even Google and Outlook). Each has the
   name, **On**, **Events up to how many days ahead** (30 on a new one), the language, the **event template** (the first line is
@@ -1726,33 +1726,70 @@ tabs in a single bar (each one is a page, and the current one is highlighted):
   right away (each one's text, the own template, stays as it was). The last row, **Watch photo**, has in each destination the
   list **Follows the service**, **Goes** and **Does not go**.
 
-#### The webhook: To whom, {telegram} and the file types
+#### The sending engine: the fields, the limits and to whom
 
-| In the webhook | What it does |
-|---|---|
-| **To whom** | the people who see the collection, each with a box: **one request goes out for each person ticked**, with their `{telegram}`. None ticked: it goes to the collection owner. The table shows who has the Telegram set. |
-| `{telegram}` | the **person's Telegram**, the **Telegram** field in **My account**: the user's @ (like `@maria_silva`) or the chat number (like `123456789`). Whoever does not have it is left out of the sending, and the sending error says who. |
-| **File types** | one row per type (**Image**, **Document**, **Video**, **Audio**): **Sends** (whether the file of that type goes) and the value of `{arquivo_tipo}` (what your bridge expects, like `foto` or `documento`; empty: the factory one, `foto`, `documento`, `video`, `audio`). Today only the watch photo goes (an image); the others are ready for the next files. |
-| `{arquivo_tipo}` | the value of the type of the attached file; with no file, empty. |
-| **Request preview** | in **How it goes out today**, collapsed: for each person, the method, the address and the fields already replaced (with the real `{telegram}` and `{mensagem}`), the file (the name, the type and the size) and the header names (the value never shows); the person without Telegram shows up with the reason. The API builds it. |
+Every destination works the same way. Its type only says **how it goes out** (the transport); **what goes inside** is
+catalogue, in the **Fields** table of the destination's card: nothing a send carries is in the code. A new bridge, with other
+field names, only takes registering its fields.
 
-The anchors `{titulo}`, `{mensagem}`, `{imagem}`, `{telegram}` and `{arquivo_tipo}` work in the fields, in the JSON body and in the
-address (in the URL, already encoded). An example, the Telegram alert bridge (an `alerta.php` that receives multipart):
-
-| Field | Value | When it goes |
+| Destination type | How it goes out (the transport) | What belongs to the transport |
 |---|---|---|
-| `destinatario` | `{telegram}` | always |
-| `mensagem` | `{mensagem}` | only without the file |
-| `conteudo` | `{mensagem}` | only with the file |
-| `tipo_anexo` | `{arquivo_tipo}` | only with the file |
+| **Webhook (HTTP)** | an HTTP request | the **Method** (GET, POST or PUT), the **Address**, how **the body fields go** (in the URL, as a form, as JSON or as a form with a file, multipart) and the custom **JSON body** (optional) |
+| **Telegram** | the same HTTP request | the same as the webhook: it is just **born ready**, with the bot's address and the fields Telegram expects. It has no code of its own: it is catalogue, and is changed like any other |
+| **E-mail** | an e-mail through SMTP | the server it goes out through (**Goes out through the server**) |
+| **Web Push** | a notification | the subscribed devices of the people in **To whom** |
 
-With the **File field** `anexo`, Image with the value `foto` and Maria and João in **To whom**, two requests go out: Maria's
-with `destinatario=@maria_silva`, `conteudo` (the text), `tipo_anexo=foto` and the photo in `anexo`; João's, the same, with
-his Telegram.
+Each **field** is a row of the catalogue, with **Edit**, **▲** and **▼** (the order) and **Delete**, and **Add a field**:
 
-The passwords, keys and tokens of the calendars, the Telegram bot token, the e-mail server passwords and the webhook
-headers are **encrypted in the database** and never go back to the screen. How to set up each service on the server: see [Destinations and calendars on the
+| In the field | What it is |
+|---|---|
+| **Field name** | the name it goes with (`chat_id`, `destinatario`, `Authorization`). In the JSON body, a dotted name builds an object inside another (`embeds.0.title`). |
+| **Where it goes** | its place in the send. For the HTTP request: **request body**, **address** (the URL query), **header** or **variable**. For e-mail: **To**, **CC**, **BCC**, **Reply to**, **Subject**, **Body**, **Attachment** or **variable**. For Web Push: **Title**, **Text**, **Image**, **Link** or **variable**. |
+| **variable** | a field that is **not sent**: it becomes the `{name}` placeholder of the other fields and of the address. That is how the bot token is kept as a secret and enters the address (`.../bot{token}/{metodo}`). |
+| **Field type** | **Text**; **Number**, **Yes or no** and **JSON** (in the JSON body, so the value goes with the right type, without quotes); **File** (in multipart and in the e-mail Attachment: the watch photo); **Secret** (stored encrypted, never returns to the screen and comes out masked in the preview and in the errors). |
+| **Value** | the text, with the placeholders: `{titulo}`, `{mensagem}` (the finished message, from the Default message), `{imagem}` (the photo's link), `{arquivo_tipo}` and `{arquivo_nome}` (of the file that goes along), those of the person of the send (`{login}`, `{email}` and that of each contact, such as `{telegram}`) and that of each variable of the destination. |
+| **When it goes** | **always**, **only with the file** (the caption, the attachment type) or **only without the file** (the usual text). |
+| **Limit** | **0 is no limit**. For a text, the maximum number of characters; for a file, the maximum in KB (larger than that, the send goes without it). The limit belongs to whoever built the integration: if the other side only accepts 1,024 characters in the caption, it is the field that says so. |
+| **What exceeds the limit** | **is cut** (the text stops at the limit) or **continues in another send** (the `{mensagem}` is split between one item and the next, otherwise at a line break or a space, and the rest goes out in another send, without the file, as many times as needed). |
+
+| Also in the card | What it does |
+|---|---|
+| **To whom** | the people who see the collection, each with a box, and what each one has registered (the e-mail and each contact). **One send goes out for each person ticked**, with their placeholders. None ticked: it goes to the collection owner. A person without the contact the destination uses is left out, and the error says who and what is missing. |
+| **File rules** | one row per file type (`image/*`, `application/pdf`; `*` is any): **Goes** (whether a file of that type goes through this destination) and the value of the `{arquivo_tipo}` placeholder (what the other side expects, such as `foto` or `documento`). The most specific rule wins; with no rule, the file goes and the placeholder stays empty. Today the file is the watch photo (an image); the rules already serve the next ones. |
+| **Send preview** | in **How it goes out today**, collapsed: each send that would go out now (one per person and per part of the text), field by field, with the placeholders replaced, the secrets masked, the file (the name, the type and the size) and, for the HTTP request, the method and the address; or the reason it does not go out. The API builds it. |
+
+People's **contacts** are catalogue too: in **My account**, the master has the **People's contacts** card (the identifier
+and the name: `telegram`, Telegram; `whatsapp`, WhatsApp). Each contact becomes a field in **Your details** for every person
+and a placeholder of the fields (`{telegram}`, `{whatsapp}`). Telegram comes already registered.
+
+What each type brings from the factory (the initial catalogue, in [`modelo.json`](modelo.json)); once created, everything can be changed:
+
+| Type | Factory fields |
+|---|---|
+| **Webhook** | `titulo` = `{titulo}` and `mensagem` = `{mensagem}` (limit 3000, continues in another send), in the body |
+| **Telegram** | address `https://api.telegram.org/bot{token}/{metodo}`, multipart. The variables `token` (secret, **not filled in**) and `metodo` (`sendPhoto` with the file, `sendMessage` without it); in the body, `chat_id` = `{telegram}` (the person's; replace it with a group's number, if that is the case), `caption` (with the file; limit 1024, continues), `text` (without the file; limit 4096, continues), `disable_web_page_preview` and `photo` (the file: the watch photo, up to 10240 KB) |
+| **E-mail** | **To** = `{email}` (the person's), **Subject** = `{titulo}`, **Body** = `{mensagem}` and **Attachment** = the watch photo |
+| **Web Push** | **Title** = `{titulo}`, **Text** = `{mensagem}` (limit 3000, is cut) and **Image** = `{imagem}` |
+
+An example, the Telegram alert bridge (an `alerta.php` that receives multipart), all in the catalogue:
+
+| Field | Where it goes | Type | Value | When it goes | Limit |
+|---|---|---|---|---|---|
+| `destinatario` | body | Text | `{telegram}` | always | 0 |
+| `mensagem` | body | Text | `{mensagem}` | only without the file | 3000, continues |
+| `conteudo` | body | Text | `{mensagem}` | only with the file | 1000, continues |
+| `tipo_anexo` | body | Text | `{arquivo_tipo}` | only with the file | 0 |
+| `anexo` | body | File | Watch photo | always | 2048 KB |
+| `Authorization` | header | Secret | (the bridge's token) | always | 0 |
+
+With the rule `image/*` worth `foto` and Maria and João in **To whom**, two sends go out: Maria's with
+`destinatario=@maria_silva`, `conteudo` (the text), `tipo_anexo=foto` and the photo in `anexo`; João's, the same, with his
+Telegram. If the text goes over 1,000 characters, the rest follows, in the `mensagem` field, without the photo.
+
+The passwords, keys and tokens of the calendars, the e-mail server passwords and the **Secret**-type fields of the destinations
+(the Telegram bot token, the headers) are **encrypted in the database** and never go back to the screen. How to set up each service on the server: see [Destinations and calendars on the
 server](#destinations-and-calendars-on-the-server).
+
 #### The watch photo in messages
 
 Each message can carry the **photo of its watch**: the day's, in the morning; tomorrow's, at night; the alert's, on the spot
@@ -1763,10 +1800,10 @@ just for itself (**Watch photo**: **Goes** or **Does not go**), above the servic
 
 | Service | How the photo goes |
 |---|---|
-| **Telegram** (the Telegram destination) | through the bot's `sendPhoto`: the photo, with the text in the caption; if the text goes over 1,024 characters, the caption carries only the title and the text comes right after. |
-| **E-mail** | attached to the message, with the watch's name. |
-| **Notification (Web Push)** | the notification's large image, on the devices that show images (Android and Chrome on the computer show it; the iPhone does not). |
-| **Webhook** | the photo's link in the `{imagem}` anchor of the fields or the JSON body (for example, the `photo` of a hand-made Telegram `sendPhoto`); in the **multipart** format, the photo itself, as a file in the **File field** (up to the **Maximum size**; larger than that, only the text goes). |
+| **Telegram** | in the `photo` field (of the File type), through the bot's `sendPhoto`: the photo, with the text in the caption (the `caption` field); what exceeds the caption's limit (1,024 characters) continues in another send, without the photo. |
+| **E-mail** | attached to the message (the **Attachment** field), with the watch's name. |
+| **Notification (Web Push)** | the notification's large image (the **Image** field, with `{imagem}`), on the devices that show images (Android and Chrome on the computer show it; the iPhone does not). |
+| **Webhook** | the photo's link in the `{imagem}` placeholder of the fields or the JSON body; in the **multipart** format, the photo itself, in a **File**-type field (up to its limit, in KB; larger than that, only the text goes). |
 
 Web Push and the webhook carry a **link**, not the photo: a public, signed address (`api.php?recurso=imagem&...`) that opens
 without login, is valid for **7 days** and shows only that photo. It needs the system address (**System › System
@@ -2001,7 +2038,7 @@ On a computer, every page uses the whole width of the window, with a minimum mar
 | **History** (`historico.php`) | A watch's timeline: in use by the rotation, in use outside the plan (on the wrist without being the watch of the day), on the winder, in the sun, at rest, and each winding, charge and battery change. It shows how much time and what percentage it spent in each state, with a period and state filter. |
 | **Alerts** (`avisos.php`) | Everything the system reminds you of, in one place: the **Alert settings** box (Idle and the inspection, in the level tabs), the **watch alerts** (the definition: the date formula, the lead time, the text, the entry that resolves it, *right away*...), the **reminders** (the custom events, with a time and a repetition) and **Where they go** (the message destinations and the calendars, with the links to their pages). See [Messages and calendars](#messages-and-calendars). |
 | **Settings** (`configuracao.php`) | The collection's options (the daily routine, the limits and calculations, the screens, the language), in the **This collection**, **My collections** (the owner) and **System** (the master) tabs, the summary of the alerts, the reminders and the messages (with the way to the **Alerts** page) and the button that applies the database migrations. See [Settings, option by option](#settings-option-by-option). |
-| **Destinations** (`destinos.php`, tab of **Alerts › Where they go**) | Where the collection's messages go: each webhook (with **To whom**, the **File types** and the **Request preview**), e-mail (with the server it goes out through), Web Push or Telegram, with the message, the language, the watch photo, what it receives, the tests and how it goes out today. See [Messages and calendars](#messages-and-calendars). |
+| **Destinations** (`destinos.php`, tab of **Alerts › Where they go**) | Where the collection's messages go: each webhook, Telegram, e-mail (with the server it goes out through) or Web Push, with the message, the language, the watch photo, **To whom**, what it receives, the **Fields** (the catalogue of what goes in each send, with each one's limit), the **File rules**, the tests and how it goes out today (with the **Send preview**). See [Messages and calendars](#messages-and-calendars). |
 | **Calendars** (`agendas.php`, tab of **Alerts › Where they go**) | The collection's calendars (Google, CalDAV, Outlook, ICS link), with the event template, what it receives, the sync, the test event and what has to be in it now. |
 | **E-mail servers** (`servidores_email.php`, tab of **Alerts › Where they go**) | Your e-mail servers, as many as you want, one of them the default, each with the connection test and the test e-mail. |
 | **What goes where** (`para_onde.php`, tab of **Alerts › Where they go**) | The table of message types by destinations and calendars, one click on each cell, and each destination's watch photo. |
@@ -2580,21 +2617,25 @@ on a server: turn it on, use the page, read the file and turn it off (it grows w
 Each collection creates its destinations and calendars in **Alerts › Where they go** (the **Destinations** and **Calendars** tabs). What needs setting up
 on the server:
 
-- **Telegram:** create a bot with @BotFather (it gives the token) and find your `chat_id` (send the bot a message and open
-  `https://api.telegram.org/bot<token>/getUpdates`; in a group, the number starts with `-100`; in a channel, use its `@`, with
-  the bot as administrator). In **Destinations**, a **Telegram** destination, with the chat and the token (encrypted in the
-  database; left blank, it keeps the stored one). It sends the title in bold and the text, in parts when it is long, and the
-  watch photo when `imagem_telegram` is on. Telegram also works as a **webhook** (the old way, which still works): method
-  `GET` or `POST`, address `https://api.telegram.org/bot<token>/sendMessage`, the fields `chat_id` = the number and `text` =
-  `{mensagem}`; but that webhook sends only the text, and the photo needs the Telegram destination. Any other bridge (n8n,
-  Home Assistant, your own address) works the same: the system sends `{titulo}`, `{mensagem}`, `{imagem}`, `{telegram}` and `{arquivo_tipo}` where you put
-  them, and considers it sent if the response is 2xx. Long messages are split into parts.
-- **A bridge that accepts attachments** (your own Telegram intermediary, an n8n): receives the photo as a file. In the
-  webhook, method `POST`, the **multipart** format, the **File field** with the name the bridge expects (for example,
-  `anexo`), the **Maximum file size** it accepts (for example, 2048 KB), its token in a **header** (stored encrypted) and, in
-  each field, **when** it goes: **always** (the recipient), **only with the file** (the attachment type, the caption with
-  `{mensagem}`) or **only without the file** (the usual text). With `imagem_webhook` on and the watch having a photo, one
-  request goes with the photo and its fields; without a photo, or larger than the limit, only the text goes. To send to each person on their own Telegram, put `{telegram}` in the recipient and tick the people in **To whom** (each one sets their Telegram in **My account**); the attachment type can come from `{arquivo_tipo}` (the **File types** table).
+- **Telegram:** create a bot with @BotFather (it gives the token). In **Destinations**, create a **Telegram** destination: it is
+  born with the request to the bot assembled in the **Fields**. Open the `token` field (**Edit**) and enter the token (stored
+  encrypted; left blank, it keeps the stored one). The `chat_id` field comes with `{telegram}`: each person ticked in **To
+  whom** sets their Telegram in **My account** (the number of the chat with the bot: send the bot a message and open
+  `https://api.telegram.org/bot<token>/getUpdates`). For a group or a channel, replace the value of `chat_id` with its number
+  (in a group, it starts with `-100`) or with the channel's `@`, with the bot as administrator. The watch photo goes when
+  `imagem_telegram` is on. Telegram's limits (1,024 characters in the caption, 4,096 in the text) are in the `caption` and
+  `text` fields, with **continues in another send**; if they ever change, just change the field.
+- **Any other bridge** (n8n, Home Assistant, your own address): a **Webhook** destination, with the method, the address and
+  the fields it expects, each with its name, its place (the body, the address query, a header) and its value with the
+  placeholders. The system considers it sent if the response is 2xx; on error, it shows what the bridge answered.
+- **A bridge that accepts attachments** (your own Telegram intermediary, an n8n): in the webhook, method `POST`, the
+  **multipart** format, a **File**-type field with the name the bridge expects (for example, `anexo`) and the **Limit** it
+  accepts (for example, 2048 KB), its token in a field of the **header** place and of the **Secret** type and, in each field,
+  **when** it goes: **always** (the recipient), **only with the file** (the attachment type, the caption with `{mensagem}`) or
+  **only without the file** (the usual text). With `imagem_webhook` on and the watch having a photo, one send goes with the
+  photo and its fields; without a photo, or larger than the limit, only the text goes. To send to each person on their own
+  Telegram, put `{telegram}` in the recipient and tick the people in **To whom**; the attachment type comes from
+  `{arquivo_tipo}` (the **File rules**).
 - **E-mail:** the SMTP server in `config.php` (`SMTP_HOST`, the port, the security, the user and the password; on Gmail and
   Outlook, an app password) and the `EMAIL_REMETENTE`; or `EMAIL_METODO = "mail"`, with a sendmail on the server. With
   `IMAP_*`, each e-mail sent gets a copy in Sent. The master tests it on the **System** page, under **E-mail server**: the box shows what the system read from `config.php` (the method, the sender, SMTP, IMAP and POP; the passwords only as *set* or not) and points out what is wrong or missing (no `EMAIL_METODO`, a port that does not match the security, an empty password, PHP without `openssl`...). **Test the connections** signs in to SMTP, to IMAP (and checks the Sent folder) and to POP without sending anything; **Send a test e-mail** really sends one to the address you type. Then come the result of each part and the **conversation with the servers**, line by line (without the password), to find where it stopped.
@@ -2680,6 +2721,17 @@ password as it was, and the old table goes away. The e-mail destination gains th
 default); every destination gains its own photo choice (empty: follows the service option); the webhook gains the file types
 (`destino_webhook_tipo`) and To whom (`destino_pessoa`); and the person, the Telegram (`usuario.telegram`). Existing
 destinations stay the same: the photo by the option, every file type going with the factory value and the webhook to the owner.
+
+**The sending engine (v73).** Everything a destination sends becomes catalogue: the `destino_campo` table (the name, the
+place, the type, the value, when, the limit and what happens to what exceeds it), `destino_arquivo_regra` (the file rules),
+`contato_tipo` and `usuario_contato` (people's contacts). The update converts each existing destination, without changing
+what it sends: the webhook's fields, headers (secrets) and file; the e-mail's To, with the Subject, the Body and the
+Attachment; the Telegram's chat and token, which becomes an HTTP request with the bot's fields; the Web Push's person, who
+becomes the To whom; the file types, which become rules (`image/*`, `video/*`, `audio/*` and `*`); and each person's
+Telegram, which becomes the `telegram` contact. The previous tables (`destino_webhook_campo`, `destino_webhook_cabecalho`,
+`destino_webhook_tipo`, `destino_telegram`, `destino_webpush`) and the `usuario.telegram` column go away. The previous API
+parameters are still accepted. On nginx, add `envio` to the list of blocked files (the
+[`nginx-relogios.conf`](nginx-relogios.conf) already has it).
 
 `schema.sql` and each migration are **a single file for the four databases**: the structure (`CREATE TABLE`, `ALTER TABLE`) is
 written in MySQL's dialect, and [`banco.php`](banco.php) translates it to Postgres, SQLite and Firebird (`AUTO_INCREMENT`,
@@ -3114,6 +3166,7 @@ bigger cycles, which no `CHECK` reaches) and the ones for the optional links.
 | [`lib.php`](lib.php) | the core: login, tree, formula engine, alerts, criteria, rotation, schedule, documents |
 | [`colecoes.php`](colecoes.php) | the collections in the core: the request's scope, `modelo.json`, the encrypted secrets, the `sistema` table, migration v25 and the impact of deletions |
 | [`alertas.php`](alertas.php) | the destinations (webhook, e-mail, Web Push) and the calendars (Google, CalDAV, Outlook, ICS) |
+| [`envio.php`](envio.php) | the sending engine: each destination's registered fields, the limits, to whom and the transports (HTTP request, e-mail, Web Push) |
 | [`contas.php`](contas.php) | the accounts: the open sign-up, My account, the collections and the trees, the invitations, the requests, the tokens and the master's panel |
 | [`banco.php`](banco.php) | the database: the connection to MySQL, Postgres, SQLite or Firebird, and the translation of SQL from one to another |
 | [`operacoes.php`](operacoes.php) | the rules of each write: validations and messages |

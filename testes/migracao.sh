@@ -135,6 +135,17 @@ for b in "${BANCOS[@]}"; do
   # o servidor de e-mail próprio pela versão anterior (um só, o usuario_smtp): a v72 o copia como o primeiro servidor, o padrão
   SMTP_ANTES=$(curl -s -H "$TOKEN" -d recurso=conta -d acao=smtp_salvar -d proprio=1 -d host=smtp.antes.invalid -d porta=2525 -d seguranca=tls \
     -d usuario=antes@exemplo.com -d senha=senha-de-antes "$A" | json ok)
+  # os destinos pela versão anterior (um de cada tipo, desligados) e o Telegram da pessoa: a v73 (o motor de envio) converte
+  # tudo em campos (os de texto, o arquivo, o cabeçalho, o Para, o chat e o token, o usuário do Web Push) e em contato
+  curl -s -H "$TOKEN" -d recurso=conta -d acao=alterar --data-urlencode "telegram=@antes" "$A" > /dev/null
+  curl -s -H "$TOKEN" -d recurso=destinos -d acao=salvar -d id=0 -d tipo=webhook --data-urlencode "nome=Ponte de antes" -d ativo=0 -d metodo=POST -d formato=multipart \
+    --data-urlencode "url=https://exemplo.invalid/alerta" -d "campo_nome[]=destinatario" --data-urlencode "campo_valor[]={telegram}" -d "campo_quando[]=sempre" \
+    -d "campo_nome[]=conteudo" --data-urlencode "campo_valor[]={mensagem}" -d "campo_quando[]=com_arquivo" -d arquivo_campo=anexo -d arquivo_max_kb=2048 \
+    -d "cabecalho_nome[]=X-Token" -d "cabecalho_valor[]=segredo-de-antes" -d "tipo_valor[imagem]=foto_antes" "$A" > /dev/null
+  curl -s -H "$TOKEN" -d recurso=destinos -d acao=salvar -d id=0 -d tipo=email --data-urlencode "nome=E-mail de antes" -d ativo=0 -d para=antes@exemplo.com "$A" > /dev/null
+  curl -s -H "$TOKEN" -d recurso=destinos -d acao=salvar -d id=0 -d tipo=telegram --data-urlencode "nome=Telegram de antes" -d ativo=0 -d chat_id=123456 \
+    -d "token=123456789:AAH-antes_0123456789abcdefghij" "$A" > /dev/null
+  curl -s -H "$TOKEN" -d recurso=destinos -d acao=salvar -d id=0 -d tipo=webpush --data-urlencode "nome=Push de antes" -d ativo=0 "$A" > /dev/null
   descer
   # a versão de agora: as pendentes, aplicar e conferir
   export RELOGIOS_CONFIG="$RAIZ/testes/config.teste.php"
@@ -197,6 +208,29 @@ for b in "${BANCOS[@]}"; do
     [ "$SV" != "1|Meu servidor:smtp.antes.invalid:2525:padrao:senha:antes@exemplo.com" ] && erros+=("a v72 não copiou o servidor de e-mail de antes: $SV")
     [ "$(curl -s -H "$TOKEN" -d recurso=sql -d acao=executar --data-urlencode "comando=SELECT COUNT(*) FROM usuario_smtp" "$A" | json ok)" = "true" ] \
       && erros+=("a tabela usuario_smtp continuou depois da v72")
+  fi
+  # a v73 aplicada agora (o motor de envio): cada destino de antes com os campos dele, e o Telegram da pessoa como contato
+  if case ", $PEND," in *", v73,"*) true ;; *) false ;; esac; then
+    DEST=$(curl -s -H "$TOKEN" "$A?recurso=destinos" | php -r '$j = json_decode(stream_get_contents(STDIN), true); $d = array_column($j["destinos"] ?? [], null, "nome");
+      $campo = function ($x, $nome) { foreach ($x["campos"] ?? [] as $c) { if ($c["nome"] === $nome) { return $c; } } return []; };
+      $w = $d["Ponte de antes"] ?? []; $e = $d["E-mail de antes"] ?? []; $t = $d["Telegram de antes"] ?? []; $p = $d["Push de antes"] ?? [];
+      $ok = [
+        "webhook" => ($campo($w, "destinatario")["valor"] ?? "") === "{telegram}" && ($campo($w, "conteudo")["quando"] ?? "") === "com_arquivo" && ($campo($w, "conteudo")["limite"] ?? 0) === 3000
+          && ($campo($w, "anexo")["tipo"] ?? "") === "arquivo" && ($campo($w, "anexo")["limite"] ?? 0) === 2048 && ($campo($w, "X-Token")["lugar"] ?? "") === "cabecalho"
+          && ($campo($w, "X-Token")["preenchido"] ?? false) === true && (array_column($w["regras"] ?? [], "valor", "padrao")["image/*"] ?? "") === "foto_antes",
+        "email" => ($campo($e, "para")["valor"] ?? "") === "antes@exemplo.com" && ($campo($e, "assunto")["valor"] ?? "") === "{titulo}" && ($campo($e, "anexo")["tipo"] ?? "") === "arquivo",
+        "telegram" => ($t["transporte"] ?? "") === "http" && strpos($t["webhook"]["url"] ?? "", "/bot{token}/{metodo}") !== false && ($campo($t, "chat_id")["valor"] ?? "") === "123456"
+          && ($campo($t, "token")["preenchido"] ?? false) === true && ($campo($t, "caption")["limite"] ?? 0) === 1024,
+        "webpush" => count($p["pessoas"] ?? []) === 1 && ($campo($p, "texto")["valor"] ?? "") === "{mensagem}",
+        "segredos" => strpos(json_encode($j), "segredo-de-antes") === false && strpos(json_encode($j), "AAH-antes") === false,
+      ];
+      echo implode(",", array_keys(array_filter($ok, function ($x) { return !$x; })));')
+    [ -n "$DEST" ] && erros+=("a v73 não converteu os destinos de antes em campos: $DEST")
+    [ "$(curl -s -H "$TOKEN" "$A?recurso=conta" | php -r '$j = json_decode(stream_get_contents(STDIN), true); echo array_column($j["contatos"] ?? [], "valor", "identificador")["telegram"] ?? "";')" != "@antes" ] \
+      && erros+=("a v73 não levou o Telegram da pessoa para os contatos")
+    for T in destino_telegram destino_webpush destino_webhook_campo destino_webhook_cabecalho destino_webhook_tipo; do
+      [ "$(curl -s -H "$TOKEN" -d recurso=sql -d acao=executar --data-urlencode "comando=SELECT COUNT(*) FROM $T" "$A" | json ok)" = "true" ] && erros+=("a tabela $T continuou depois da v73")
+    done
   fi
   [ "$(echo "$FICHA" | json relogio.acessorios.0.nome)" != "Pulseira de antes" ] && erros+=("o acessório de antes sumiu")
   [ "$(curl -s -H "$TOKEN" "$A?recurso=historico&relogio=$R" | json total)" != "$LANC_ANTES" ] && erros+=("o histórico mudou de tamanho")

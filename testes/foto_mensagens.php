@@ -1,17 +1,22 @@
 <?php
-// A foto do relógio nas mensagens e o destino Telegram, pelo caminho normal (a API num php -S), numa base SQLite nova e
-// descartável, com um Telegram falso e um servidor de e-mail falso (os dois na máquina, que gravam o que recebem):
-//   - o destino Telegram: o token recusado fora do formato, guardado cifrado e nunca devolvido (nem na prévia), o chat;
-//   - as opções imagem_telegram, imagem_email, imagem_push e imagem_webhook nos três níveis (de fábrica desligadas; o
-//     sistema liga, o dono desliga por cima, a coleção liga por cima de novo), na prévia (manha_foto) e no envio;
-//   - o Telegram: sem a foto, o sendMessage; com ela, o sendPhoto com a foto do relógio do dia (os bytes iguais) e o texto na
-//     legenda; o texto longo vai depois da foto, pelo sendMessage; o cron (alertas_enviar) também manda a foto;
-//   - o e-mail: com a foto, multipart com a foto anexada (os bytes iguais); sem ela, só o texto;
-//   - o webhook: a âncora {imagem} com o link público da foto, que abre sem login e devolve a foto; a chave errada e o link
-//     vencido não abrem; desligada, a âncora fica vazia;
-//   - o webhook com arquivo (multipart, v71), como o intermediário do Telegram: o token no cabeçalho, a foto no campo do arquivo
-//     e os campos conforme o quando (com a foto, os com_arquivo; sem ela, os sem_arquivo); maior que o limite ou com a opção
-//     desligada, sem o arquivo; o multipart no GET, o campo do arquivo e o quando inválidos são recusados;
+// O motor de envio (v73) e a foto do relógio nas mensagens, pelo caminho normal (a API num php -S), numa base SQLite nova e
+// descartável, com um servidor HTTP falso (o Telegram e os webhooks) e um servidor de e-mail falso (os dois na máquina, que
+// gravam o que recebem):
+//   - o destino Telegram, que é só cadastro (um pedido HTTP com os campos do modelo.json): o token recusado fora do formato,
+//     guardado cifrado e nunca devolvido (nem na prévia, nem no erro), o chat; sem a foto, o sendMessage; com ela, o sendPhoto
+//     com a foto do relógio do dia (os bytes iguais) e o texto na legenda; o texto que passa do limite da legenda continua
+//     pelo sendMessage; o cron (alertas_enviar) também manda a foto;
+//   - as opções imagem_telegram, imagem_email, imagem_push e imagem_webhook nos três níveis, e a escolha de cada destino;
+//   - o e-mail: com a foto, multipart com a foto anexada (os bytes iguais); sem ela, só o texto; os campos CC, CCO e
+//     Responder a (o CCO só no envelope); pelo servidor que o destino escolhe;
+//   - o webhook: a âncora {imagem} com o link público da foto; o multipart com arquivo, como o intermediário do Telegram
+//     (o token no cabeçalho, a foto no campo do arquivo, os campos conforme o quando, o limite do arquivo);
+//   - os campos como cadastro: criar, mudar, mover e excluir um campo; o limite que corta e o que continua em outro envio;
+//     a variável (não é enviada e vira âncora); o campo no endereço e no cabeçalho; o segredo cifrado e mascarado; o corpo
+//     JSON com os tipos (número, sim ou não, JSON pronto) e os nomes com ponto; as recusas;
+//   - Para quem em todo destino: um envio por pessoa, com as âncoras dela ({telegram}, {email} e um contato cadastrado pelo
+//     master); quem não tem o contato fica de fora, e o erro diz quem;
+//   - as regras do arquivo: se o arquivo vai e o que o {arquivo_tipo} vira;
 //   - o Web Push: o link da foto no conteúdo cifrado (só com a opção ligada) e o sw.js que a mostra.
 if (PHP_SAPI !== "cli") {
     http_response_code(404);
@@ -39,9 +44,16 @@ function exigir_foto($ok, $mensagem)
 // o Telegram falso (e o destino do webhook): grava cada pedido (o caminho, o tipo e o corpo) numa linha JSON e responde ok
 file_put_contents($pasta . "/telegram.php", '<?php
 $corpo = file_get_contents("php://input");
-file_put_contents(' . var_export($pasta . "/telegram.log", true) . ', json_encode(["uri" => $_SERVER["REQUEST_URI"], "tipo" => $_SERVER["CONTENT_TYPE"] ?? "", "token" => $_SERVER["HTTP_X_ALERTA_TOKEN"] ?? null,
+file_put_contents(' . var_export($pasta . "/telegram.log", true) . ', json_encode(["metodo" => $_SERVER["REQUEST_METHOD"], "uri" => $_SERVER["REQUEST_URI"], "tipo" => $_SERVER["CONTENT_TYPE"] ?? "", "token" => $_SERVER["HTTP_X_ALERTA_TOKEN"] ?? null,
+    "cabecalhos" => array_filter($_SERVER, function ($k) { return strpos($k, "HTTP_X_") === 0; }, ARRAY_FILTER_USE_KEY),
     "corpo" => base64_encode($corpo), "post" => $_POST, "arquivos" => array_map(function ($f) { return ["nome" => $f["name"], "tipo" => $f["type"], "dados" => base64_encode(file_get_contents($f["tmp_name"]))]; }, $_FILES)]) . "\n", FILE_APPEND);
 header("Content-Type: application/json");
+// o caminho /recusa responde como um serviço que não aceitou (o erro do envio leva o que ele disse)
+if (strpos($_SERVER["REQUEST_URI"], "/recusa") === 0) {
+    http_response_code(400);
+    echo json_encode(["ok" => false, "description" => "chat not found"]);
+    exit;
+}
 echo json_encode(["ok" => true, "result" => ["message_id" => 1]]);
 ');
 // o servidor de e-mail falso: aceita tudo e grava cada mensagem (o DATA) num arquivo
@@ -49,11 +61,15 @@ file_put_contents($pasta . "/smtp.php", '<?php
 $s = stream_socket_server("tcp://127.0.0.1:' . $porta_smtp . '");
 while ($c = @stream_socket_accept($s, 600)) {
     fwrite($c, "220 falso\r\n");
+    $envelope = "";
     while (($l = fgets($c)) !== false) {
         $cmd = strtoupper(substr(trim($l), 0, 4));
-        if ($cmd === "DATA") {
+        if ($cmd === "RCPT") {
+            $envelope .= "X-Envelope: " . trim(substr(trim($l), 8)) . "\r\n";
+            fwrite($c, "250 ok\r\n");
+        } elseif ($cmd === "DATA") {
             fwrite($c, "354 vai\r\n");
-            $msg = "";
+            $msg = $envelope;
             while (($m = fgets($c)) !== false && rtrim($m, "\r\n") !== ".") {
                 $msg .= $m;
             }
@@ -152,19 +168,49 @@ try {
     exigir_foto(empty($mal["ok"]), "Aceitou o chat inválido: " . json_encode($mal));
     $mal = $api(["recurso" => "destinos", "acao" => "salvar", "id" => 0, "tipo" => "telegram", "nome" => "Telegram", "chat_id" => "123"], true);
     exigir_foto(empty($mal["ok"]), "Aceitou o Telegram sem token: " . json_encode($mal));
+    // só o tipo e o nome (como a tela cria): nasce com os campos de fábrica, o chat_id com o {telegram} da pessoa e o token
+    // por preencher; enquanto falta o segredo, nada sai, e o erro diz qual campo
+    $novo = $api(["recurso" => "destinos", "acao" => "salvar", "id" => 0, "tipo" => "telegram", "nome" => "Telegram de fábrica"], true);
+    exigir_foto(!empty($novo["ok"]), "Não criou o Telegram só com o tipo e o nome: " . json_encode($novo));
+    $de_fabrica = array_column(array_column($api(["recurso" => "destinos"])["destinos"], null, "id")[(int)$novo["id"]]["campos"] ?? [], null, "nome");
+    exigir_foto(($de_fabrica["chat_id"]["valor"] ?? "") === "{telegram}" && ($de_fabrica["token"]["preenchido"] ?? null) === false && ($de_fabrica["caption"]["limite"] ?? 0) === 1024
+        && ($de_fabrica["text"]["limite"] ?? 0) === 4096 && ($de_fabrica["photo"]["tipo"] ?? "") === "arquivo", "Os campos de fábrica do Telegram: " . json_encode($de_fabrica, JSON_UNESCAPED_UNICODE));
+    $sem_token = $api(["recurso" => "destinos", "acao" => "testar", "id" => (int)$novo["id"]], true);
+    exigir_foto(empty($sem_token["ok"]) && strpos(json_encode($sem_token, JSON_UNESCAPED_UNICODE), "falta preencher o campo token") !== false, "Sem o token, o teste devia dizer o campo que falta: " . json_encode($sem_token, JSON_UNESCAPED_UNICODE));
+    exigir_foto(!empty($api(["recurso" => "destinos", "acao" => "excluir", "id" => (int)$novo["id"], "confirmar" => "1"], true)["ok"]), "Não excluiu o Telegram de fábrica.");
     $tg = $api(["recurso" => "destinos", "acao" => "salvar", "id" => 0, "tipo" => "telegram", "nome" => "Telegram", "chat_id" => "-1001234567890", "token" => $token], true);
     exigir_foto(!empty($tg["ok"]), "Não criou o destino Telegram: " . json_encode($tg));
     $tg_id = (int)$tg["id"];
     $leitura = json_encode($api(["recurso" => "destinos"]));
     exigir_foto(strpos($leitura, "AAH-teste") === false, "O token do bot saiu na leitura dos destinos.");
-    exigir_foto(strpos((string)sem_escopo(function () { return valor("SELECT token_cifrado FROM destino_telegram"); }), "AAH-teste") === false, "O token foi guardado aberto.");
+    $guardado = sem_escopo(function () { return linha("SELECT valor, valor_cifrado FROM destino_campo WHERE nome = 'token'"); });
+    exigir_foto($guardado["valor"] === null && (string)$guardado["valor_cifrado"] !== "" && strpos((string)$guardado["valor_cifrado"], "AAH-teste") === false, "O token foi guardado aberto.");
+    // o campo de um destino pelo nome (e pelo quando, quando há dois com o mesmo nome)
+    $campo = function ($d, $nome, $quando = null) {
+        foreach ($d["campos"] ?? [] as $c) {
+            if ($c["nome"] === $nome && ($quando === null || $c["quando"] === $quando)) {
+                return $c;
+            }
+        }
+        return null;
+    };
     $d = $destino("Telegram");
-    exigir_foto($d !== null && $d["tipo"] === "telegram" && $d["telegram"]["chat_id"] === "-1001234567890" && $d["telegram"]["token_preenchido"] === true
+    // o Telegram é um pedido HTTP com os campos do modelo: nada dele está no código
+    exigir_foto($d !== null && $d["tipo"] === "telegram" && $d["transporte"] === "http" && $d["webhook"]["metodo"] === "POST" && $d["webhook"]["formato"] === "multipart"
+        && $d["webhook"]["url"] === "http://127.0.0.1:" . $porta_tg . "/bot{token}/{metodo}"
+        && $campo($d, "chat_id")["valor"] === "-1001234567890" && $campo($d, "token")["tipo"] === "segredo" && $campo($d, "token")["valor"] === null && $campo($d, "token")["preenchido"] === true
+        && $campo($d, "token")["lugar"] === "variavel" && $campo($d, "caption")["limite"] === 1024 && $campo($d, "caption")["excedente"] === "continuar" && $campo($d, "text")["limite"] === 4096
+        && $campo($d, "photo")["tipo"] === "arquivo" && $campo($d, "metodo", "com_arquivo")["valor"] === "sendPhoto" && $campo($d, "metodo", "sem_arquivo")["valor"] === "sendMessage"
         && $d["foto"]["opcao"] === "imagem_telegram" && $d["foto"]["ligada"] === false && $d["previa"]["manha"] !== "" && $d["previa"]["manha_foto"] === null,
         "O destino Telegram lido: " . json_encode($d));
+    // a prévia do envio: o endereço com o método e o token mascarado, os campos trocados
+    $pv = $d["previa"]["manha_envios"];
+    exigir_foto(count($pv) === 1 && $pv[0]["metodo"] === "POST" && $pv[0]["url"] === "http://127.0.0.1:" . $porta_tg . "/bot••••••/sendMessage"
+        && array_column($pv[0]["linhas"], "valor", "nome")["chat_id"] === "-1001234567890" && strpos(array_column($pv[0]["linhas"], "valor", "nome")["text"], "Seiko Ação 5") !== false
+        && !isset(array_column($pv[0]["linhas"], "valor", "nome")["caption"]), "A prévia do envio do Telegram: " . json_encode($pv));
     // salvar de novo sem o token mantém o guardado
     $ok = $api(["recurso" => "destinos", "acao" => "salvar", "id" => $tg_id, "chat_id" => "@meu_canal", "token" => ""], true);
-    exigir_foto(!empty($ok["ok"]) && $destino("Telegram")["telegram"]["token_preenchido"] === true && $destino("Telegram")["telegram"]["chat_id"] === "@meu_canal",
+    exigir_foto(!empty($ok["ok"]) && $campo($destino("Telegram"), "token")["preenchido"] === true && $campo($destino("Telegram"), "chat_id")["valor"] === "@meu_canal",
         "Salvar sem o token não manteve o guardado: " . json_encode($ok));
 
     // ---- de fábrica, sem foto: o sendMessage, com o título e o texto (o nome do relógio escapado no HTML)
@@ -172,9 +218,9 @@ try {
     $t = $api(["recurso" => "destinos", "acao" => "testar", "id" => $tg_id, "qual" => "manha"], true);
     exigir_foto(!empty($t["ok"]), "O teste da manhã pelo Telegram falhou: " . json_encode($t));
     $p = $pedidos_tg();
-    $j = json_decode(base64_decode($p[0]["corpo"] ?? ""), true);
-    exigir_foto(count($p) === 1 && $p[0]["uri"] === "/bot" . $token . "/sendMessage" && $j["chat_id"] === "@meu_canal" && $j["parse_mode"] === "HTML"
-        && strpos($j["text"], "<b>") === 0 && strpos($j["text"], "Seiko Ação 5") !== false, "Sem a foto, devia ir o sendMessage: " . json_encode([$p, $j]));
+    exigir_foto(count($p) === 1 && $p[0]["uri"] === "/bot" . $token . "/sendMessage" && $p[0]["post"]["chat_id"] === "@meu_canal" && $p[0]["arquivos"] === []
+        && strpos($p[0]["post"]["text"], "Relógios") === 0 && strpos($p[0]["post"]["text"], "Seiko Ação 5") !== false && !isset($p[0]["post"]["caption"])
+        && ($p[0]["post"]["disable_web_page_preview"] ?? "") === "true", "Sem a foto, devia ir o sendMessage: " . json_encode(array_map(function ($x) { unset($x["corpo"]); return $x; }, $p)));
 
     // ---- os três níveis: o sistema liga, o dono desliga por cima, a coleção liga por cima de novo
     $nivel = function ($campos, $esperado, $quem) use ($api, $destino) {
@@ -200,17 +246,19 @@ try {
     exigir_foto(!empty($t["ok"]), "O teste com a foto falhou: " . json_encode($t));
     $p = $pedidos_tg();
     exigir_foto(count($p) === 1 && $p[0]["uri"] === "/bot" . $token . "/sendPhoto" && strpos($p[0]["tipo"], "multipart/form-data") === 0
-        && ($p[0]["post"]["chat_id"] ?? "") === "@meu_canal" && strpos($p[0]["post"]["caption"] ?? "", "Seiko Ação 5") !== false && ($p[0]["post"]["parse_mode"] ?? "") === "HTML"
+        && ($p[0]["post"]["chat_id"] ?? "") === "@meu_canal" && strpos($p[0]["post"]["caption"] ?? "", "Seiko Ação 5") !== false && !isset($p[0]["post"]["text"])
         && base64_decode($p[0]["arquivos"]["photo"]["dados"] ?? "") === $png && ($p[0]["arquivos"]["photo"]["tipo"] ?? "") === "image/png"
         && ($p[0]["arquivos"]["photo"]["nome"] ?? "") === "Seiko-Acao-5.png", "Com a foto, devia ir o sendPhoto com ela: " . json_encode(array_map(function ($x) { unset($x["corpo"]); return $x; }, $p)));
-    // o texto longo: a foto com o título na legenda e o texto em seguida, pelo sendMessage
+    // o texto longo: a legenda da foto leva o que cabe no limite dela (1024, o do campo) e o resto continua pelo sendMessage
     $longo = str_repeat("Texto comprido do relógio {relogio}. ", 60);
     exigir_foto(!empty($api(["recurso" => "destinos", "acao" => "salvar", "id" => $tg_id, "modelo_dia" => $longo], true)["ok"]), "Não salvou o modelo longo.");
     $t = $api(["recurso" => "destinos", "acao" => "testar", "id" => $tg_id, "qual" => "manha"], true);
     $p = $pedidos_tg();
+    $inteiro = preg_replace('/\s+/', " ", implode(" ", array_map(function ($x) { return preg_replace('/^Relógios\s*/u', "", $x["post"]["caption"] ?? $x["post"]["text"]); }, $p)));
     exigir_foto(!empty($t["ok"]) && count($p) === 2 && substr($p[0]["uri"], -10) === "/sendPhoto" && substr($p[1]["uri"], -12) === "/sendMessage"
-        && mb_strlen($p[0]["post"]["caption"] ?? "") < 200 && strpos(json_decode(base64_decode($p[1]["corpo"]), true)["text"], "Texto comprido") !== false,
-        "O texto longo devia ir depois da foto: " . json_encode([$t, array_column($p, "uri")]));
+        && mb_strlen($p[0]["post"]["caption"] ?? "") <= 1024 && mb_strlen($p[0]["post"]["caption"] ?? "") > 700 && count($p[0]["arquivos"]) === 1 && $p[1]["arquivos"] === []
+        && substr_count($inteiro, "Texto comprido do relógio Seiko Ação 5.") === 60,
+        "O texto longo devia continuar depois da foto, inteiro: " . json_encode([$t, array_column($p, "uri"), mb_strlen($p[0]["post"]["caption"] ?? ""), substr_count($inteiro, "Texto comprido")]));
     $api(["recurso" => "destinos", "acao" => "salvar", "id" => $tg_id, "modelo_dia" => ""], true);
     // o cron (a rodada da manhã manda pelo alertas_enviar): a foto também vai
     destinos(true);
@@ -284,9 +332,13 @@ try {
     $al = $api($alerta, true);
     exigir_foto(!empty($al["ok"]), "Não criou o webhook com arquivo: " . json_encode($al));
     $d = $destino("Alerta");
-    exigir_foto($d["webhook"]["formato"] === "multipart" && $d["webhook"]["arquivo_campo"] === "anexo" && $d["webhook"]["arquivo_max_kb"] === 2048
-        && array_column($d["webhook"]["campos"], "quando", "nome") === ["destinatario" => "sempre", "mensagem" => "sem_arquivo", "conteudo" => "com_arquivo", "tipo_anexo" => "com_arquivo"]
-        && strpos(json_encode($api(["recurso" => "destinos"])), "token-do-alerta-123") === false, "O webhook com arquivo lido: " . json_encode($d["webhook"]));
+    // os parâmetros de antes da v73 viraram campos: os de texto, o do arquivo (com o limite em KB) e o cabeçalho, segredo
+    exigir_foto($d["webhook"]["formato"] === "multipart" && $campo($d, "anexo")["tipo"] === "arquivo" && $campo($d, "anexo")["limite"] === 2048 && $campo($d, "anexo")["valor"] === "foto"
+        && array_column(array_values(array_filter($d["campos"], function ($c) { return $c["lugar"] === "corpo" && $c["tipo"] === "texto"; })), "quando", "nome")
+            === ["destinatario" => "sempre", "mensagem" => "sem_arquivo", "conteudo" => "com_arquivo", "tipo_anexo" => "com_arquivo"]
+        && $campo($d, "mensagem")["limite"] === 3000 && $campo($d, "mensagem")["excedente"] === "continuar"
+        && $campo($d, "X-ALERTA-TOKEN")["lugar"] === "cabecalho" && $campo($d, "X-ALERTA-TOKEN")["tipo"] === "segredo" && $campo($d, "X-ALERTA-TOKEN")["preenchido"] === true
+        && strpos(json_encode($api(["recurso" => "destinos"])), "token-do-alerta-123") === false, "O webhook com arquivo lido: " . json_encode($d["campos"]));
     $pedidos_tg();
     $api(["recurso" => "destinos", "acao" => "testar", "id" => (int)$al["id"], "qual" => "manha"], true);
     $p = $pedidos_tg();
@@ -312,9 +364,12 @@ try {
 
     // ---- Para quem e o {telegram} (v72): um pedido por pessoa, com o Telegram de Minha conta; quem não o tem fica de fora
     // (e entra no erro); o {arquivo_tipo} é o valor da família do arquivo (Tipos de arquivo); a família que não vai, vai sem
-    $mal = $api(["recurso" => "conta", "acao" => "alterar", "telegram" => "dono sem arroba"], true);
-    exigir_foto(empty($mal["ok"]), "Aceitou o Telegram fora do formato: " . json_encode($mal));
+    $mal = $api(["recurso" => "conta", "acao" => "alterar", "contatos" => ["sinal_de_fumaca" => "x"]], true);
+    exigir_foto(empty($mal["ok"]), "Aceitou um contato que não está cadastrado: " . json_encode($mal));
+    // (o telegram solto, de antes da v73, vale como contatos[telegram])
     exigir_foto(!empty($api(["recurso" => "conta", "acao" => "alterar", "telegram" => "@dono_teste"], true)["ok"]), "Não gravou o Telegram do dono.");
+    $meus = array_column($api(["recurso" => "conta"])["contatos"] ?? [], null, "identificador");
+    exigir_foto(($meus["telegram"]["valor"] ?? null) === "@dono_teste" && $meus["telegram"]["ancora"] === "{telegram}", "O contato Telegram lido na conta: " . json_encode($meus));
     $ma = $api(["recurso" => "usuarios", "acao" => "salvar", "login" => "maria", "senha" => "Senha@123", "senha_confirmacao" => "Senha@123", "colecao_nova" => "nenhuma"], true);
     exigir_foto(!empty($ma["ok"]), "Não criou a maria: " . json_encode($ma));
     $maria = (int)sem_escopo(function () { return valor("SELECT id FROM usuario WHERE login = 'maria'"); });
@@ -336,12 +391,16 @@ try {
         "Sem o Telegram da maria, só o pedido do dono devia sair (e o erro falar dela): " . json_encode([$t, array_map(function ($x) { unset($x["corpo"]); return $x; }, $p)], JSON_UNESCAPED_UNICODE));
     // a prévia do pedido (a API monta): as duas pessoas, os campos trocados, o arquivo e o erro da maria
     $d = $destino("Alerta");
-    $pv = $d["previa"]["manha_pedidos"] ?? [];
-    exigir_foto(count($pv) === 2 && $pv[0]["pessoa"] === "dono" && $pv[0]["metodo"] === "POST" && array_column($pv[0]["campos"], "valor", "nome")["destinatario"] === "@dono_teste"
-        && array_column($pv[0]["campos"], "valor", "nome")["tipo_anexo"] === "foto_x" && ($pv[0]["arquivo"]["nome"] ?? "") === "Seiko-Acao-5.png" && $pv[0]["arquivo"]["tamanho"] === strlen($png)
-        && $pv[0]["cabecalhos"] === ["X-ALERTA-TOKEN"] && $pv[1]["pessoa"] === "maria" && $pv[1]["erro"] !== null && $d["webhook"]["pessoas"] === [$dono_id, $maria]
-        && strpos(json_encode($d), "token-do-alerta-123") === false, "A prévia do pedido: " . json_encode([$pv, $d["webhook"]["pessoas"]], JSON_UNESCAPED_UNICODE));
-    sem_escopo(function () use ($maria) { sql("UPDATE usuario SET telegram = '123456789' WHERE id = ?", [$maria]); });
+    $pv = $d["previa"]["manha_envios"] ?? [];
+    $linhas = array_column($pv[0]["linhas"] ?? [], null, "nome");
+    exigir_foto(count($pv) === 2 && $pv[0]["pessoa"] === "dono" && $pv[0]["metodo"] === "POST" && $linhas["destinatario"]["valor"] === "@dono_teste"
+        && $linhas["tipo_anexo"]["valor"] === "foto_x" && ($linhas["anexo"]["arquivo"]["nome"] ?? "") === "Seiko-Acao-5.png" && $linhas["anexo"]["arquivo"]["tamanho"] === strlen($png)
+        && $linhas["X-ALERTA-TOKEN"]["valor"] === "••••••" && $linhas["X-ALERTA-TOKEN"]["lugar"] === "cabecalho" && $pv[1]["pessoa"] === "maria" && $pv[1]["erro"] !== null
+        && strpos($pv[1]["erro"], "Telegram") !== false && $d["pessoas"] === [$dono_id, $maria]
+        && strpos(json_encode($d), "token-do-alerta-123") === false, "A prévia do envio: " . json_encode([$pv, $d["pessoas"]], JSON_UNESCAPED_UNICODE));
+    sem_escopo(function () use ($maria) {
+        sql("INSERT INTO usuario_contato (usuario_id, contato_tipo_id, valor) VALUES (?, ?, '123456789')", [$maria, (int)valor("SELECT id FROM contato_tipo WHERE identificador = 'telegram'")]);
+    });
     $t = $api(["recurso" => "destinos", "acao" => "testar", "id" => (int)$al["id"], "qual" => "manha"], true);
     $p = $pedidos_tg();
     exigir_foto(!empty($t["ok"]) && count($p) === 2 && $p[0]["post"]["destinatario"] === "@dono_teste" && $p[1]["post"]["destinatario"] === "123456789",
@@ -393,6 +452,163 @@ try {
     $m = $emails();
     exigir_foto(count($m) === 1 && strpos($m[0], "relogios@exemplo.com") !== false, "Sem servidor escolhido, o e-mail devia sair pelo padrão: " . substr($m[0] ?? "", 0, 400));
 
+    // ---- os campos como cadastro: um webhook JSON montado campo a campo (nada dele está no código)
+    $jw = $api(["recurso" => "destinos", "acao" => "salvar", "id" => 0, "tipo" => "webhook", "nome" => "API JSON", "metodo" => "POST", "formato" => "json",
+        "url" => "http://127.0.0.1:" . $porta_tg . "/api/{canal}", "campo_nome" => ["canal", "content"], "campo_lugar" => ["variavel", "corpo"], "campo_tipo" => ["texto", "texto"],
+        "campo_valor" => ["geral", "{titulo}: {mensagem}"], "campo_quando" => ["sempre", "sempre"], "campo_limite" => ["0", "60"], "campo_excedente" => ["cortar", "cortar"]], true);
+    exigir_foto(!empty($jw["ok"]), "Não criou o webhook JSON pela lista de campos: " . json_encode($jw));
+    $jid = (int)$jw["id"];
+    $novo = function ($campos) use ($api, $jid) { return $api(["recurso" => "destinos", "acao" => "campo_salvar", "id" => $jid, "campo_id" => 0] + $campos, true); };
+    // as recusas: o lugar que não é do transporte, o tipo que não é do lugar, o arquivo fora do multipart, a variável com nome de âncora do sistema, o limite
+    foreach ([["nome" => "x", "lugar" => "assunto"], ["nome" => "x", "lugar" => "cabecalho", "tipo" => "numero"], ["nome" => "x", "lugar" => "corpo", "tipo" => "arquivo"],
+        ["nome" => "titulo", "lugar" => "variavel"], ["nome" => "x", "lugar" => "corpo", "limite" => "-1"], ["nome" => "x", "lugar" => "corpo", "excedente" => "some"],
+        ["nome" => "", "lugar" => "corpo"], ["nome" => "com espaço", "lugar" => "cabecalho"]] as $ruim) {
+        $mal = $novo($ruim);
+        exigir_foto(empty($mal["ok"]), "Aceitou o campo " . json_encode($ruim) . ": " . json_encode($mal));
+    }
+    foreach ([["nome" => "tts", "lugar" => "corpo", "tipo" => "sim_nao", "valor" => "não"], ["nome" => "prioridade", "lugar" => "corpo", "tipo" => "numero", "valor" => "3"],
+        ["nome" => "embeds.0.image.url", "lugar" => "corpo", "valor" => "{imagem}"], ["nome" => "extra", "lugar" => "corpo", "tipo" => "json", "valor" => "{\"a\": [1, 2]}"],
+        ["nome" => "wait", "lugar" => "endereco", "valor" => "true"], ["nome" => "X-Chave", "lugar" => "cabecalho", "tipo" => "segredo", "valor" => "segredo-da-api-456"],
+        ["nome" => "X-Canal", "lugar" => "cabecalho", "valor" => "{canal}"], ["nome" => "apagar", "lugar" => "corpo", "valor" => "some"]] as $bom) {
+        $r = $novo($bom);
+        exigir_foto(!empty($r["ok"]) && $r["campo_id"] > 0, "Não criou o campo " . json_encode($bom) . ": " . json_encode($r));
+    }
+    $d = $destino("API JSON");
+    exigir_foto(array_column($d["campos"], "nome") === ["canal", "content", "tts", "prioridade", "embeds.0.image.url", "extra", "wait", "X-Chave", "X-Canal", "apagar"]
+        && $campo($d, "X-Chave")["valor"] === null && $campo($d, "X-Chave")["preenchido"] === true && strpos(json_encode($d), "segredo-da-api-456") === false
+        && in_array("numero", array_column($d["campo_opcoes"]["lugares"], "tipos", "chave")["corpo"], true)
+        && array_column($d["campo_opcoes"]["lugares"], "tipos", "chave")["cabecalho"] === ["texto", "segredo"], "Os campos do webhook JSON: " . json_encode($d["campos"]));
+    // excluir e mover: o campo sai, e o tts sobe para antes do content
+    exigir_foto(!empty($api(["recurso" => "destinos", "acao" => "campo_excluir", "id" => $jid, "campo_id" => $campo($d, "apagar")["id"]], true)["ok"]), "Não excluiu o campo.");
+    exigir_foto(empty($api(["recurso" => "destinos", "acao" => "campo_excluir", "id" => $jid, "campo_id" => 999999], true)["ok"]), "Excluiu um campo que não existe.");
+    exigir_foto(!empty($api(["recurso" => "destinos", "acao" => "campo_mover", "id" => $jid, "campo_id" => $campo($d, "tts")["id"], "para" => "cima"], true)["ok"]), "Não moveu o campo.");
+    // mudar um campo: só o que vem muda; o segredo com o valor vazio mantém o guardado
+    $r = $api(["recurso" => "destinos", "acao" => "campo_salvar", "id" => $jid, "campo_id" => $campo($d, "X-Chave")["id"], "valor" => ""], true);
+    $r2 = $api(["recurso" => "destinos", "acao" => "campo_salvar", "id" => $jid, "campo_id" => $campo($d, "prioridade")["id"], "valor" => "5"], true);
+    $d = $destino("API JSON");
+    exigir_foto(!empty($r["ok"]) && !empty($r2["ok"]) && array_column($d["campos"], "nome") === ["canal", "tts", "content", "prioridade", "embeds.0.image.url", "extra", "wait", "X-Chave", "X-Canal"]
+        && $campo($d, "X-Chave")["preenchido"] === true && $campo($d, "prioridade")["valor"] === "5" && $campo($d, "prioridade")["tipo"] === "numero",
+        "Depois de excluir, mover e mudar: " . json_encode($d["campos"]));
+    $api(["recurso" => "config", "acao" => "salvar", "imagem_webhook" => "1"], true);
+    $pedidos_tg();
+    $t = $api(["recurso" => "destinos", "acao" => "testar", "id" => $jid, "qual" => "manha"], true);
+    $p = $pedidos_tg();
+    $j = json_decode(base64_decode($p[0]["corpo"] ?? ""), true);
+    // o pedido: a variável no endereço e num cabeçalho (e não no corpo), o campo do endereço na query, o segredo no cabeçalho,
+    // o corpo JSON com os tipos e o nome com ponto, e o content cortado no limite (60)
+    exigir_foto(!empty($t["ok"]) && count($p) === 1 && $p[0]["metodo"] === "POST" && $p[0]["uri"] === "/api/geral?wait=true" && $p[0]["tipo"] === "application/json"
+        && ($p[0]["cabecalhos"]["HTTP_X_CHAVE"] ?? "") === "segredo-da-api-456" && ($p[0]["cabecalhos"]["HTTP_X_CANAL"] ?? "") === "geral"
+        && $j["tts"] === false && $j["prioridade"] === 5 && $j["extra"] === ["a" => [1, 2]] && strpos($j["embeds"][0]["image"]["url"], "recurso=imagem") !== false
+        && mb_strlen($j["content"]) === 60 && strpos($j["content"], "Relógios: ") === 0 && !array_key_exists("canal", $j) && !array_key_exists("wait", $j) && array_keys($j)[0] === "tts",
+        "O pedido do webhook JSON: " . json_encode([$t, array_map(function ($x) { unset($x["corpo"]); return $x; }, $p), $j], JSON_UNESCAPED_UNICODE));
+    // a prévia mostra o segredo mascarado e o endereço montado
+    $pv = $d["previa"]["manha_envios"];
+    exigir_foto(count($pv) === 1 && substr($pv[0]["url"], -20) === "/api/geral?wait=true" && array_column($pv[0]["linhas"], "valor", "nome")["X-Chave"] === "••••••"
+        && strpos(json_encode($pv), "segredo-da-api-456") === false, "A prévia do webhook JSON: " . json_encode($pv, JSON_UNESCAPED_UNICODE));
+    // o limite que continua em outro envio: a mensagem longa vai em partes de até 300 caracteres no campo (o título em cada uma)
+    $api(["recurso" => "destinos", "acao" => "campo_salvar", "id" => $jid, "campo_id" => $campo($d, "content")["id"], "limite" => "300", "excedente" => "continuar"], true);
+    $api(["recurso" => "destinos", "acao" => "salvar", "id" => $jid, "modelo_dia" => $longo], true);
+    $pedidos_tg();
+    $t = $api(["recurso" => "destinos", "acao" => "testar", "id" => $jid, "qual" => "manha"], true);
+    $p = $pedidos_tg();
+    $partes = array_map(function ($x) { return json_decode(base64_decode($x["corpo"]), true)["content"]; }, $p);
+    exigir_foto(!empty($t["ok"]) && count($p) >= 8 && max(array_map("mb_strlen", $partes)) <= 300 && min(array_map("mb_strlen", array_slice($partes, 0, -1))) > 200
+        && substr_count(implode(" ", array_map(function ($x) { return substr($x, strlen("Relógios: ")); }, $partes)), "Texto comprido do relógio Seiko Ação 5.") === 60,
+        "A mensagem longa devia continuar em outros envios, inteira: " . json_encode([$t, array_map("mb_strlen", $partes)]));
+    // o limite que não deixa espaço para a mensagem é um erro (e não um laço)
+    $api(["recurso" => "destinos", "acao" => "campo_salvar", "id" => $jid, "campo_id" => $campo($d, "content")["id"], "limite" => "5"], true);
+    $t = $api(["recurso" => "destinos", "acao" => "testar", "id" => $jid, "qual" => "manha"], true);
+    exigir_foto(empty($t["ok"]) && strpos(json_encode($t, JSON_UNESCAPED_UNICODE), "content") !== false && $pedidos_tg() === [], "O limite sem espaço devia ser um erro: " . json_encode($t, JSON_UNESCAPED_UNICODE));
+    $api(["recurso" => "destinos", "acao" => "campo_salvar", "id" => $jid, "campo_id" => $campo($d, "content")["id"], "limite" => "0"], true);
+    $api(["recurso" => "destinos", "acao" => "salvar", "id" => $jid, "modelo_dia" => ""], true);
+    // o serviço que recusa: o erro leva o que ele disse, sem o segredo
+    $api(["recurso" => "destinos", "acao" => "salvar", "id" => $jid, "url" => "http://127.0.0.1:" . $porta_tg . "/recusa/{canal}"], true);
+    $api(["recurso" => "destinos", "acao" => "campo_salvar", "id" => $jid, "campo_id" => 0, "nome" => "chave", "lugar" => "endereco", "tipo" => "segredo", "valor" => "segredo-da-url-789"], true);
+    $t = $api(["recurso" => "destinos", "acao" => "testar", "id" => $jid, "qual" => "texto"], true);
+    $pedidos_tg();
+    exigir_foto(empty($t["ok"]) && strpos(json_encode($t), "chat not found") !== false && strpos(json_encode($t), "400") !== false && strpos(json_encode($t), "segredo-da-url-789") === false,
+        "O erro do serviço devia vir no erro do envio, sem o segredo: " . json_encode($t));
+    exigir_foto(!empty($api(["recurso" => "destinos", "acao" => "excluir", "id" => $jid, "confirmar" => 1], true)["ok"]), "Não excluiu o webhook JSON.");
+
+    // ---- as regras do arquivo: quantas quiser; a mais específica vale (image/png antes de image/*)
+    $aid = (int)$al["id"];
+    $mal = $api(["recurso" => "destinos", "acao" => "regra_salvar", "id" => $aid, "regra_id" => 0, "padrao" => "imagens"], true);
+    exigir_foto(empty($mal["ok"]), "Aceitou um padrão de arquivo inválido: " . json_encode($mal));
+    $mal = $api(["recurso" => "destinos", "acao" => "regra_salvar", "id" => $aid, "regra_id" => 0, "padrao" => "image/*"], true);
+    exigir_foto(empty($mal["ok"]), "Aceitou duas regras para o mesmo padrão: " . json_encode($mal));
+    $rg = $api(["recurso" => "destinos", "acao" => "regra_salvar", "id" => $aid, "regra_id" => 0, "padrao" => "image/png", "envia" => "1", "valor" => "figura_png"], true);
+    exigir_foto(!empty($rg["ok"]) && $rg["regra_id"] > 0 && array_column($destino("Alerta")["regras"], "padrao")[0] === "image/png", "Não criou a regra do PNG: " . json_encode([$rg, $destino("Alerta")["regras"]]));
+    $api(["recurso" => "config", "acao" => "salvar", "imagem_webhook" => "1"], true);
+    $pedidos_tg();
+    $api(["recurso" => "destinos", "acao" => "testar", "id" => $aid, "qual" => "manha"], true);
+    $p = $pedidos_tg();
+    exigir_foto(count($p) === 1 && ($p[0]["post"]["tipo_anexo"] ?? "") === "figura_png", "A regra mais específica devia valer: " . json_encode(array_column($p, "post")));
+    exigir_foto(!empty($api(["recurso" => "destinos", "acao" => "regra_excluir", "id" => $aid, "regra_id" => (int)$rg["regra_id"]], true)["ok"]), "Não excluiu a regra.");
+    $api(["recurso" => "destinos", "acao" => "testar", "id" => $aid, "qual" => "manha"], true);
+    $p = $pedidos_tg();
+    exigir_foto(count($p) === 1 && ($p[0]["post"]["tipo_anexo"] ?? "") === "foto_x", "Sem a regra do PNG, vale a da família: " . json_encode(array_column($p, "post")));
+    $api(["recurso" => "config", "acao" => "salvar", "imagem_webhook" => "0"], true);
+
+    // ---- os contatos das pessoas são cadastro (o master): um contato novo vira âncora de qualquer destino
+    foreach ([["identificador" => "9zap", "nome" => "WhatsApp"], ["identificador" => "email", "nome" => "E-mail"], ["identificador" => "whatsapp", "nome" => ""], ["identificador" => "telegram", "nome" => "Outro"]] as $ruim) {
+        $mal = $api(["recurso" => "conta", "acao" => "contato_salvar", "contato_id" => 0] + $ruim, true);
+        exigir_foto(empty($mal["ok"]), "Aceitou o contato " . json_encode($ruim) . ": " . json_encode($mal));
+    }
+    $ct = $api(["recurso" => "conta", "acao" => "contato_salvar", "contato_id" => 0, "identificador" => "whatsapp", "nome" => "WhatsApp"], true);
+    exigir_foto(!empty($ct["ok"]) && $ct["contato_id"] > 0 && count($ct["contatos"]) === 2, "Não criou o contato WhatsApp: " . json_encode($ct));
+    exigir_foto(!empty($api(["recurso" => "conta", "acao" => "alterar", "contatos" => ["whatsapp" => "+55 54 99999-0000"]], true)["ok"]), "Não gravou o WhatsApp do dono.");
+    exigir_foto(in_array("{whatsapp}", array_column($api(["recurso" => "destinos"])["ancoras_envio"], "ancora"), true), "O contato novo devia ser uma âncora dos destinos.");
+
+    // ---- o e-mail pelos campos: Para com a âncora {email} de cada pessoa, CC, CCO (só no envelope), Responder a e o assunto
+    sem_escopo(function () use ($dono_id, $maria) {
+        sql("UPDATE usuario SET email = 'dono@exemplo.com' WHERE id = ?", [$dono_id]);
+        sql("UPDATE usuario SET email = 'maria@exemplo.com' WHERE id = ?", [$maria]);
+    });
+    $eid = (int)$em["id"];
+    $d = $destino("E-mail");
+    exigir_foto(array_column($d["campos"], "lugar") === ["para", "assunto", "corpo", "anexo"] && $campo($d, "para")["valor"] === "voce@exemplo.com" && $campo($d, "anexo")["tipo"] === "arquivo",
+        "Os campos do destino de e-mail: " . json_encode($d["campos"]));
+    $mal = $api(["recurso" => "destinos", "acao" => "campo_salvar", "id" => $eid, "campo_id" => 0, "nome" => "x", "lugar" => "cabecalho"], true);
+    exigir_foto(empty($mal["ok"]), "Aceitou no e-mail um lugar que é do pedido HTTP: " . json_encode($mal));
+    $api(["recurso" => "destinos", "acao" => "campo_salvar", "id" => $eid, "campo_id" => $campo($d, "para")["id"], "valor" => "{email}"], true);
+    $api(["recurso" => "destinos", "acao" => "campo_salvar", "id" => $eid, "campo_id" => $campo($d, "assunto")["id"], "valor" => "[{login}] {titulo}"], true);
+    $api(["recurso" => "destinos", "acao" => "campo_salvar", "id" => $eid, "campo_id" => $campo($d, "corpo")["id"], "valor" => "{mensagem}\n\nWhatsApp: {whatsapp}"], true);
+    foreach ([["nome" => "copia", "lugar" => "cc", "valor" => "oficina@exemplo.com, outra@exemplo.com"], ["nome" => "oculta", "lugar" => "cco", "valor" => "arquivo@exemplo.com"],
+        ["nome" => "resposta", "lugar" => "responder", "valor" => "responda@exemplo.com"]] as $c) {
+        exigir_foto(!empty($api(["recurso" => "destinos", "acao" => "campo_salvar", "id" => $eid, "campo_id" => 0] + $c, true)["ok"]), "Não criou o campo " . $c["nome"] . " do e-mail.");
+    }
+    // a maria não tem o WhatsApp: fica de fora, e o erro diz o que falta; o dono recebe
+    $api(["recurso" => "destinos", "acao" => "salvar", "id" => $eid, "pessoa_id" => ["", $dono_id, $maria]], true);
+    $emails();
+    $t = $api(["recurso" => "destinos", "acao" => "testar", "id" => $eid, "qual" => "texto"], true);
+    $m = $emails();
+    $assunto = preg_match('/^Subject: =\?UTF-8\?B\?([^?]+)\?=/m', $m[0] ?? "", $x) === 1 ? base64_decode($x[1]) : "";
+    $partes_m = preg_match('/boundary="([^"]+)"/', $m[0] ?? "", $b) === 1 ? explode("--" . $b[1], $m[0]) : [$m[0] ?? ""];
+    $texto_m = "";
+    foreach ($partes_m as $parte) {
+        if (stripos($parte, "Content-Type: text/plain") !== false) {
+            $texto_m = base64_decode(preg_replace('/\s+/', "", substr($parte, strpos($parte, "\r\n\r\n") + 4)));
+        }
+    }
+    preg_match_all('/^X-Envelope: <([^>]+)>/m', $m[0] ?? "", $env);
+    exigir_foto(empty($t["ok"]) && strpos(json_encode($t, JSON_UNESCAPED_UNICODE), "maria") !== false && strpos(json_encode($t, JSON_UNESCAPED_UNICODE), "WhatsApp") !== false && count($m) === 1
+        && preg_match('/^To: dono@exemplo\.com\r?$/m', $m[0]) === 1 && preg_match('/^Cc: oficina@exemplo\.com, outra@exemplo\.com\r?$/m', $m[0]) === 1
+        && preg_match('/^Reply-To: responda@exemplo\.com\r?$/m', $m[0]) === 1 && stripos($m[0], "Bcc:") === false && preg_match('/^(To|Cc|Reply-To):.*arquivo@exemplo\.com/m', $m[0]) !== 1
+        && $env[1] === ["dono@exemplo.com", "oficina@exemplo.com", "outra@exemplo.com", "arquivo@exemplo.com"] && $assunto === "[dono] Relógios"
+        && strpos($texto_m, "WhatsApp: +55 54 99999-0000") !== false,
+        "O e-mail pelos campos (Para de cada pessoa, CC, CCO no envelope, Responder a): " . json_encode([$t, $env[1], $assunto, $texto_m, substr($m[0] ?? "", 0, 700)], JSON_UNESCAPED_UNICODE));
+    // de volta ao de antes (o Para fixo, sem pessoas), para o resto do teste
+    foreach (["copia", "oculta", "resposta"] as $n) {
+        $api(["recurso" => "destinos", "acao" => "campo_excluir", "id" => $eid, "campo_id" => $campo($destino("E-mail"), $n)["id"]], true);
+    }
+    $api(["recurso" => "destinos", "acao" => "campo_salvar", "id" => $eid, "campo_id" => $campo($d, "corpo")["id"], "valor" => "{mensagem}"], true);
+    $api(["recurso" => "destinos", "acao" => "campo_salvar", "id" => $eid, "campo_id" => $campo($d, "assunto")["id"], "valor" => "{titulo}"], true);
+    $api(["recurso" => "destinos", "acao" => "salvar", "id" => $eid, "pessoa_id" => [""], "para" => "voce@exemplo.com"], true);
+    // o contato sai: o valor das pessoas vai junto, e a âncora deixa de existir
+    $ex = $api(["recurso" => "conta", "acao" => "contato_excluir", "contato_id" => (int)$ct["contato_id"]], true);
+    exigir_foto(!empty($ex["ok"]) && count($ex["contatos"]) === 1 && (int)sem_escopo(function () { return valor("SELECT COUNT(*) FROM usuario_contato c JOIN contato_tipo t ON t.id = c.contato_tipo_id WHERE t.identificador = 'whatsapp'"); }) === 0,
+        "Não excluiu o contato WhatsApp: " . json_encode($ex));
+
     // ---- o Web Push: o link da foto no conteúdo, só com a imagem_push ligada; e o sw.js mostra a imagem
     $wp = $api(["recurso" => "destinos", "acao" => "salvar", "id" => 0, "tipo" => "webpush", "nome" => "Push"], true);
     exigir_foto(!empty($wp["ok"]), "Não criou o Web Push: " . json_encode($wp));
@@ -425,6 +641,6 @@ try {
     apagar_pasta($pasta);
 }
 if ($saida === 0) {
-    echo "A foto do relógio nas mensagens: o destino Telegram (o token cifrado, nunca devolvido) manda a foto pelo sendPhoto; o e-mail, anexada; o webhook, o link público e assinado (que vence) e, no multipart, a foto como arquivo (com o token, os campos de cada caso e o limite); o Web Push, o link; nos três níveis, cada serviço com a sua opção, ou a escolha de cada destino; o webhook, um pedido por pessoa de Para quem com o {telegram} dela, o {arquivo_tipo} e os tipos de arquivo, e a prévia do pedido; o e-mail, pelo servidor que o destino escolhe.\n";
+    echo "A foto do relógio nas mensagens: o destino Telegram (o token cifrado, nunca devolvido) manda a foto pelo sendPhoto; o e-mail, anexada; o webhook, o link público e assinado (que vence) e, no multipart, a foto como arquivo (com o token, os campos de cada caso e o limite); o Web Push, o link; nos três níveis, cada serviço com a sua opção, ou a escolha de cada destino. O motor de envio: o Telegram só por cadastro; os campos criados, mudados, movidos e excluídos; o limite que corta e o que continua em outro envio; a variável, o endereço, o cabeçalho, o segredo mascarado e o JSON com os tipos; um envio por pessoa de Para quem com as âncoras dela (o Telegram e um contato cadastrado); as regras do arquivo; o e-mail com CC, CCO e Responder a, pelo servidor que o destino escolhe.\n";
 }
 exit($saida);

@@ -1,4 +1,4 @@
-<!-- origem: d0e61cb278f2dcdf59c615c817cd07188a7e5d44 -->
+<!-- origem: 89571c12c5e62eb65a431387808ca2a22048eb85 -->
 
 ## La idea central: el sistema no sabe nada de relojes {#a-ideia-central-o-sistema-não-sabe-nada-de-relógios}
 
@@ -1626,10 +1626,10 @@ Arriba en la página **Avisos**, el cuadro **Ajustes de los avisos** trae las op
 |---|---|
 | **Aviso Arrinconado: días sin ir a la muñeca** (`encostado_dias`) | tras cuántos días sin ir a la muñeca un reloj de la colección recibe el aviso **Arrinconado** (en **Hoy toca**: *Arrinconado*, *"el límite de días sin ir a la muñeca venció hace 2d, 10/11/2026 18:00"*). De 1 a 3650. Predeterminado: 30. El aviso se desactiva en **Definiciones › Avisos**. |
 | **Inspección: cada cuántos días revisar cada reloj (0 la desactiva)** (`vistoria_dias`) | la inspección periódica: con un número de días, cada reloj activo recibe el aviso **Inspección** esos días después de la última inspección (sin ninguna, desde la fecha de compra; sin ella, desde el registro). De 0 a 3650. Por defecto: 0 (desactivada). Vea [La inspección periódica](#a-vistoria-periódica). |
-| **Foto del reloj en los mensajes de Telegram** (`imagem_telegram`) | activada, cada mensaje que sale por un destino **Telegram** lleva la foto de su reloj, con el texto en el pie. Predeterminado: desactivada. Vea [La foto del reloj en los mensajes](#a-foto-do-relógio-nas-mensagens). |
+| **Foto del reloj en los mensajes de Telegram** (`imagem_telegram`) | activada, cada mensaje que sale por un destino **Telegram** lleva la foto de su reloj (en el campo del tipo Archivo), con el texto en el pie. Predeterminado: desactivada. Vea [La foto del reloj en los mensajes](#a-foto-do-relógio-nas-mensagens). |
 | **Foto del reloj en los correos (adjunta)** (`imagem_email`) | activada, cada correo de un destino de **correo** lleva la foto del reloj adjunta. Predeterminado: desactivada. |
 | **Foto del reloj en las notificaciones (Web Push)** (`imagem_push`) | activada, la notificación del **Web Push** muestra la foto del reloj grande, en los aparatos que muestran imagen. Predeterminado: desactivada. |
-| **Foto del reloj en los webhooks (el enlace en el ancla {imagem})** (`imagem_webhook`) | activada, el ancla `{imagem}` de los campos y del cuerpo JSON de un **webhook** se convierte en el enlace de la foto del reloj; desactivada, queda vacía. En un webhook **multipart** con el campo del archivo, la foto va como archivo. Predeterminado: desactivada. |
+| **Foto del reloj en los webhooks (el enlace en el ancla {imagem})** (`imagem_webhook`) | activada, el marcador `{imagem}` de los campos y del cuerpo JSON de un **webhook** se convierte en el enlace de la foto del reloj; desactivada, queda vacío. En un webhook **multipart** con un campo del tipo **Archivo**, la foto va como archivo. Predeterminado: desactivada. |
 
 ### Mensajes y calendarios {#mensagens-e-agendas}
 
@@ -1645,14 +1645,14 @@ cuatro pestañas en una sola barra (cada una es una página, y la actual queda m
 | **Servidores de correo** (`servidores_email.php`) | sus servidores de correo (Gmail, Outlook, el del proveedor), cuantos quiera, uno de ellos el **predeterminado** |
 | **Qué va adónde** (`para_onde.php`) | la tabla de los tipos de mensaje (filas) por los destinos y calendarios (columnas): un clic en cada casilla manda o quita ese tipo de ahí; la última fila elige la foto de cada destino |
 
-- **Destinos** (`destinos.php`): adónde van los mensajes de la colección, cada uno con su idioma y su huso horario (de las horas en el texto). Cada destino es un **webhook** (una petición HTTP:
-  n8n, Home Assistant, cualquier puente), un **correo** (por un servidor de correo del dueño de la colección, el que el destino elige en **Sale por el servidor**; vacío, su predeterminado; sin ninguno, el del `config.php`), el **Web Push**
-  (las notificaciones en el móvil y en el navegador de alguien que ve la colección) o el **Telegram** (el bot y el chat: manda el texto por el bot y, con la foto activada, la foto del reloj junto). Cada uno tiene el nombre, **Activo**, el
-  **idioma**, la **Foto del reloj** (sigue la opción del servicio, o **Va** y **No va** solo en él), el **mensaje por defecto** (con los marcadores `{acao}`, `{relogio}`, `{motivo}`, `{carga}`, `{ate}`,
-  `{link}`...; el botón **Insertar marcador** los muestra todos) y **Lo que recibe**: cada tipo de aviso (el reloj del día, la
-  víspera, cada aviso de las definiciones y cada evento personalizado), con **Personalizar**, que abre el texto propio de ese
-  aviso en ese destino. **Enviar una prueba**, **Enviar el de la mañana ahora** y **Enviar el de la noche ahora** prueban en el
-  momento, y **Cómo sale hoy** muestra el texto de cada horario (y, con la foto activada, de qué reloj va; en el webhook, la **Vista previa del pedido**, abajo).
+- **Destinos** (`destinos.php`): adónde van los mensajes de la colección, cada uno con su idioma y su huso horario (de las horas en el texto). Cada destino es una **manera de enviar** más los **campos registrados en él** (el [motor de envío](#o-motor-de-envio-os-campos-os-limites-e-para-quem), abajo): un **webhook** (una petición HTTP:
+  n8n, Home Assistant, cualquier puente), **Telegram** (la misma petición HTTP, que ya nace con los campos del bot), un **correo** (por un servidor de correo del dueño de la colección, el que el destino elige en **Sale por el servidor**; vacío, su predeterminado; sin ninguno, el del `config.php`) o el **Web Push**
+  (las notificaciones en el móvil y en el navegador de quienes ven la colección). Cada uno tiene el nombre, **Activo**, el **idioma**, la **Foto del reloj** (sigue la opción del servicio, o **Va** y **No va** solo en él), **A quién**,
+  el **mensaje por defecto** (con los marcadores `{acao}`, `{relogio}`, `{motivo}`, `{carga}`, `{ate}`, `{link}`...; el botón **Insertar
+  marcador** los muestra todos) y **Lo que recibe**: cada tipo de aviso (el reloj del día, la víspera, cada aviso de las definiciones y cada
+  evento personalizado), con **Personalizar**, que abre el texto propio de ese aviso en ese destino. Después vienen los **Campos** y las **Reglas del archivo**. **Enviar una prueba**,
+  **Enviar el de la mañana ahora** y **Enviar el de la noche ahora** prueban en el momento, y **Cómo sale hoy** muestra el texto de cada horario
+  (con la foto activada, de qué reloj va) y la **Vista previa del envío**.
 - **Calendarios** (`agendas.php`): **Google Calendar**, un **CalDAV** (Nextcloud, **iCloud**, Fastmail), **Outlook**
   (Microsoft 365, Outlook.com) o un **enlace ICS** (una dirección para suscribirse en cualquier app de calendario, incluso en
   Google y Outlook). Cada uno tiene el nombre, **Activo**, **Eventos hasta cuántos días adelante** (30 en uno nuevo), el
@@ -1673,33 +1673,70 @@ cuatro pestañas en una sola barra (cada una es una página, y la actual queda m
   (el texto de cada uno, el modelo propio, queda como estaba). La última fila, **Foto del reloj**, tiene en cada destino la
   lista **Sigue el servicio**, **Va** y **No va**.
 
-#### El webhook: A quién, el {telegram} y los tipos de archivo {#o-webhook-para-quem-o-telegram-e-os-tipos-de-arquivo}
+#### El motor de envío: los campos, los límites y a quién {#o-motor-de-envio-os-campos-os-limites-e-para-quem}
 
-| En el webhook | Qué hace |
-|---|---|
-| **A quién** | las personas que ven la colección, cada una con su casilla: sale **un pedido para cada persona marcada**, con su `{telegram}`. Ninguna marcada: va al dueño de la colección. La tabla muestra quién tiene el Telegram registrado. |
-| `{telegram}` | el **Telegram de la persona**, el campo **Telegram** de **Mi cuenta**: el @ del usuario (como `@maria_silva`) o el número de la conversación (como `123456789`). Quien no lo tiene queda fuera del envío, y el error del envío dice quién fue. |
-| **Tipos de archivo** | una fila por tipo (**Imagen**, **Documento**, **Vídeo**, **Audio**): **Envía** (si el archivo de ese tipo va) y el valor del `{arquivo_tipo}` (lo que espera su puente, como `foto` o `documento`; vacío: el de fábrica, `foto`, `documento`, `video`, `audio`). Hoy va solo la foto del reloj (una imagen); los otros quedan listos para los próximos archivos. |
-| `{arquivo_tipo}` | el valor del tipo del archivo que va adjunto; sin archivo, vacío. |
-| **Vista previa del pedido** | en **Cómo sale hoy**, plegada: para cada persona, el método, la dirección y los campos ya sustituidos (con el `{telegram}` y el `{mensagem}` de verdad), el archivo (el nombre, el tipo y el tamaño) y los nombres de las cabeceras (el valor nunca aparece); la persona sin Telegram aparece con el motivo. La arma la API. |
+Todo destino funciona de la misma manera. Su tipo dice solo **cómo sale** (el transporte); **lo que va dentro** es registro,
+en la tabla **Campos** del cuadro del destino: nada de lo que un envío lleva está en el código. Un puente nuevo, con otros
+nombres de campo, solo pide registrar sus campos.
 
-Las anclas `{titulo}`, `{mensagem}`, `{imagem}`, `{telegram}` y `{arquivo_tipo}` valen en los campos, en el cuerpo JSON y en la
-dirección (en la URL, ya codificadas). Un ejemplo, el puente de alertas de Telegram (un `alerta.php` que recibe multipart):
-
-| Campo | Valor | Cuándo va |
+| Tipo del destino | Cómo sale (el transporte) | Lo que es del transporte |
 |---|---|---|
-| `destinatario` | `{telegram}` | siempre |
-| `mensagem` | `{mensagem}` | solo sin el archivo |
-| `conteudo` | `{mensagem}` | solo con el archivo |
-| `tipo_anexo` | `{arquivo_tipo}` | solo con el archivo |
+| **Webhook (HTTP)** | una petición HTTP | el **Método** (GET, POST o PUT), la **Dirección**, cómo **van los campos del cuerpo** (en la URL, como formulario, como JSON o como formulario con archivo, el multipart) y el **Cuerpo JSON** propio (opcional) |
+| **Telegram** | la misma petición HTTP | igual que el webhook: solo **nace listo**, con la dirección del bot y los campos que Telegram espera. No tiene código propio: es registro, y se cambia como cualquier otro |
+| **Correo** | un correo por SMTP | el servidor por el que sale (**Sale por el servidor**) |
+| **Web Push** | una notificación | los dispositivos suscritos de las personas de **A quién** |
 
-Con el **Campo del archivo** `anexo`, la Imagen con el valor `foto` y Maria y João en **A quién**, salen dos pedidos: el de
-Maria con `destinatario=@maria_silva`, `conteudo` (el texto), `tipo_anexo=foto` y la foto en `anexo`; el de João, igual, con su
-Telegram.
+Cada **campo** es una línea del registro, con **Editar**, **▲** y **▼** (el orden) y **Eliminar**, y el **Añadir un campo**:
 
-Las contraseñas, las claves y los tokens de los calendarios, el token del bot de Telegram, las contraseñas de los servidores de
-correo y las cabeceras de los webhooks quedan **cifrados en la base** y nunca vuelven a la pantalla. Cómo configurar cada servicio en el servidor: vea [Destinos y calendarios en el
+| En el campo | Qué es |
+|---|---|
+| **Nombre del campo** | el nombre con el que va (el `chat_id`, el `destinatario`, el `Authorization`). En el cuerpo JSON, un nombre con punto monta un objeto dentro de otro (`embeds.0.title`). |
+| **Dónde va** | su lugar en el envío. En la petición HTTP: **cuerpo de la petición**, **dirección** (la query de la URL), **cabecera** o **variable**. En el correo: **Para**, **CC**, **CCO**, **Responder a**, **Asunto**, **Cuerpo**, **Adjunto** o **variable**. En el Web Push: **Título**, **Texto**, **Imagen**, **Enlace** o **variable**. |
+| **variable** | un campo que **no se envía**: pasa a ser el marcador `{nombre}` de los otros campos y de la dirección. Así es como el token del bot queda guardado como secreto y entra en la dirección (`.../bot{token}/{metodo}`). |
+| **Tipo del campo** | **Texto**; **Número**, **Sí o no** y **JSON** (en el cuerpo JSON, para que el valor vaya con el tipo correcto, sin comillas); **Archivo** (en el multipart y en el Adjunto del correo: la foto del reloj); **Secreto** (guardado cifrado, nunca vuelve a la pantalla y sale enmascarado en la vista previa y en los errores). |
+| **Valor** | el texto, con los marcadores: `{titulo}`, `{mensagem}` (el mensaje listo, del Mensaje por defecto), `{imagem}` (el enlace de la foto), `{arquivo_tipo}` y `{arquivo_nome}` (del archivo que va junto), los de la persona del envío (`{login}`, `{email}` y el de cada contacto, como `{telegram}`) y el de cada variable del destino. |
+| **Cuándo va** | **siempre**, **solo con el archivo** (el pie, el tipo del adjunto) o **solo sin el archivo** (el texto de siempre). |
+| **Límite** | **0 es sin límite**. En un texto, el máximo de caracteres; en un archivo, el máximo en KB (mayor que eso, el envío va sin él). El límite es de quien hizo la integración: si el otro lado solo acepta 1.024 caracteres en el pie, es el campo el que lo dice. |
+| **Lo que pasa del límite** | **se corta** (el texto se detiene en el límite) o **continúa en otro envío** (el `{mensagem}` se parte entre un elemento y otro, si no en un salto de línea o en un espacio, y el resto sale en otro envío, sin el archivo, las veces que haga falta). |
+
+| También en el cuadro | Qué hace |
+|---|---|
+| **A quién** | las personas que ven la colección, cada una con la casilla, y lo que cada una tiene registrado (el correo y cada contacto). Sale **un envío para cada persona marcada**, con sus marcadores. Ninguna marcada: va al dueño de la colección. La persona sin el contacto que el destino usa queda fuera, y el error dice quién fue y qué falta. |
+| **Reglas del archivo** | una línea por tipo de archivo (`image/*`, `application/pdf`; `*` es cualquiera): **Va** (si el archivo de ese tipo va por este destino) y el valor del marcador `{arquivo_tipo}` (lo que el otro lado espera, como `foto` o `documento`). Vale la regla más específica; sin regla, el archivo va y el marcador queda vacío. Hoy el archivo es la foto del reloj (una imagen); las reglas ya sirven para los próximos. |
+| **Vista previa del envío** | en **Cómo sale hoy**, plegada: cada envío que saldría ahora (uno por persona y por parte del texto), campo a campo, con los marcadores sustituidos, los secretos enmascarados, el archivo (el nombre, el tipo y el tamaño) y, en la petición HTTP, el método y la dirección; o el motivo de no salir. La monta la API. |
+
+Los **contactos** de las personas también son registro: en **Mi cuenta**, el master tiene el cuadro **Contactos de las
+personas** (el identificador y el nombre: `telegram`, Telegram; `whatsapp`, WhatsApp). Cada contacto se convierte en un campo
+en **Tus datos** de cada persona y en un marcador de los campos (`{telegram}`, `{whatsapp}`). Telegram ya viene registrado.
+
+Lo que cada tipo trae de fábrica (el registro inicial, en el [`modelo.json`](modelo.json)); una vez creado, todo se cambia:
+
+| Tipo | Campos de fábrica |
+|---|---|
+| **Webhook** | `titulo` = `{titulo}` y `mensagem` = `{mensagem}` (límite 3000, continúa en otro envío), en el cuerpo |
+| **Telegram** | dirección `https://api.telegram.org/bot{token}/{metodo}`, multipart. Las variables `token` (secreto, **falta rellenar**) y `metodo` (`sendPhoto` con el archivo, `sendMessage` sin él); en el cuerpo, `chat_id` = `{telegram}` (el de la persona; cámbielo por el número de un grupo, si es el caso), `caption` (con el archivo; límite 1024, continúa), `text` (sin el archivo; límite 4096, continúa), `disable_web_page_preview` y `photo` (el archivo: la foto del reloj, hasta 10240 KB) |
+| **Correo** | **Para** = `{email}` (el de la persona), **Asunto** = `{titulo}`, **Cuerpo** = `{mensagem}` y **Adjunto** = la foto del reloj |
+| **Web Push** | **Título** = `{titulo}`, **Texto** = `{mensagem}` (límite 3000, se corta) e **Imagen** = `{imagem}` |
+
+Un ejemplo, el puente de alertas de Telegram (un `alerta.php` que recibe multipart), todo en el registro:
+
+| Campo | Dónde va | Tipo | Valor | Cuándo va | Límite |
+|---|---|---|---|---|---|
+| `destinatario` | cuerpo | Texto | `{telegram}` | siempre | 0 |
+| `mensagem` | cuerpo | Texto | `{mensagem}` | solo sin el archivo | 3000, continúa |
+| `conteudo` | cuerpo | Texto | `{mensagem}` | solo con el archivo | 1000, continúa |
+| `tipo_anexo` | cuerpo | Texto | `{arquivo_tipo}` | solo con el archivo | 0 |
+| `anexo` | cuerpo | Archivo | Foto del reloj | siempre | 2048 KB |
+| `Authorization` | cabecera | Secreto | (el token del puente) | siempre | 0 |
+
+Con la regla `image/*` valiendo `foto` y María y João en **A quién**, salen dos envíos: el de María con
+`destinatario=@maria_silva`, `conteudo` (el texto), `tipo_anexo=foto` y la foto en `anexo`; el de João, igual, con su
+Telegram. Si el texto pasa de 1.000 caracteres, el resto va a continuación, en el campo `mensagem`, sin la foto.
+
+Las contraseñas, las claves y los tokens de los calendarios, las contraseñas de los servidores de correo y los campos del tipo
+**Secreto** de los destinos (el token del bot de Telegram, las cabeceras) quedan **cifrados en la base de datos** y nunca vuelven a la pantalla. Cómo configurar cada servicio en el servidor: vea [Destinos y calendarios en el
 servidor](#destinos-e-agendas-no-servidor).
+
 #### La foto del reloj en los mensajes {#a-foto-do-relógio-nas-mensagens}
 
 Cada mensaje puede llevar la **foto de su reloj**: el del día, por la mañana; el de mañana, por la noche; el del aviso, en el
@@ -1710,10 +1747,10 @@ elegir solo para él (**Foto del reloj**: **Va** o **No va**), por encima de la 
 
 | Servicio | Cómo va la foto |
 |---|---|
-| **Telegram** (el destino Telegram) | por el `sendPhoto` del bot: la foto, con el texto en el pie; si el texto pasa de 1.024 caracteres, el pie lleva solo el título y el texto viene justo después. |
-| **Correo** | adjunta al mensaje, con el nombre del reloj. |
-| **Notificación (Web Push)** | la imagen grande de la notificación, en los aparatos que muestran imagen (Android y Chrome en el ordenador la muestran; el iPhone, no). |
-| **Webhook** | el enlace de la foto en el ancla `{imagem}` de los campos o del cuerpo JSON (por ejemplo, el `photo` de un `sendPhoto` de Telegram hecho a mano); en el formato **multipart**, la propia foto, como archivo en el **Campo del archivo** (hasta el **Tamaño máximo**; mayor que eso, va solo el texto). |
+| **Telegram** | en el campo `photo` (del tipo Archivo), por el `sendPhoto` del bot: la foto, con el texto en el pie (el campo `caption`); lo que pasa del límite del pie (1.024 caracteres) continúa en otro envío, sin la foto. |
+| **Correo** | adjunta al mensaje (el campo **Adjunto**), con el nombre del reloj. |
+| **Notificación (Web Push)** | la imagen grande de la notificación (el campo **Imagen**, con `{imagem}`), en los aparatos que muestran imagen (Android y Chrome en el ordenador la muestran; el iPhone, no). |
+| **Webhook** | el enlace de la foto en el marcador `{imagem}` de los campos o del cuerpo JSON; en el formato **multipart**, la propia foto, en un campo del tipo **Archivo** (hasta su límite, en KB; mayor que eso, va solo el texto). |
 
 El Web Push y el webhook llevan un **enlace**, no la foto: una dirección pública y firmada (`api.php?recurso=imagem&...`) que
 abre sin login, vale **7 días** y muestra solo esa foto. Necesita la dirección del sistema (**Sistema › Dirección del
@@ -1914,7 +1951,7 @@ solo la **Ayuda** y el **Pasaporte**, que son hojas de lectura, quedan en una co
 | **Historial** (`historico.php`) | La línea de tiempo de un reloj: en uso por la rotación, en uso fuera del plan (en la muñeca sin ser el reloj del día), en el winder, al sol, en reposo, y cada cuerda, carga y cambio de pila. Muestra cuánto tiempo y qué porcentaje pasó en cada estado, con filtro de período y de estado. |
 | **Avisos** (`avisos.php`) | Todo lo que el sistema recuerda, en un solo lugar: el cuadro **Ajustes de los avisos** (el Arrinconado y la inspección, en las pestañas de nivel), los **avisos de los relojes** (la definición: la fórmula de la fecha, la antelación, el texto, el registro que lo resuelve, *en el acto*...), los **recordatorios** (los eventos personalizados, con hora y repetición) y **Adónde van** (los destinos de los mensajes y los calendarios, con los enlaces a sus páginas). Vea [Mensajes y calendarios](#mensagens-e-agendas). |
 | **Configuración** (`configuracao.php`) | Las opciones de la colección (la rutina del día, los límites y los cálculos, las pantallas, el idioma), en las pestañas **Esta colección**, **Mis colecciones** (el dueño) y **Sistema** (el master), el resumen de los avisos, los recordatorios y los mensajes (con el camino a la página **Avisos**) y el botón que aplica las migraciones de la base. Vea [La Configuración, opción por opción](#a-configuração-opção-por-opção). |
-| **Destinos** (`destinos.php`, pestaña de **Avisos › Adónde van**) | Adónde van los mensajes de la colección: cada webhook (con **A quién**, los **Tipos de archivo** y la **Vista previa del pedido**), correo (con el servidor por el que sale), Web Push o Telegram, con el mensaje, el idioma, la foto del reloj, lo que recibe, las pruebas y cómo sale hoy. Vea [Mensajes y calendarios](#mensagens-e-agendas). |
+| **Destinos** (`destinos.php`, pestaña de **Avisos › Adónde van**) | Adónde van los mensajes de la colección: cada webhook, Telegram, correo (con el servidor por el que sale) o Web Push, con el mensaje, el idioma, la foto del reloj, **A quién**, lo que recibe, los **Campos** (el registro de lo que va en cada envío, con el límite de cada uno), las **Reglas del archivo**, las pruebas y cómo sale hoy (con la **Vista previa del envío**). Vea [Mensajes y calendarios](#mensagens-e-agendas). |
 | **Calendarios** (`agendas.php`, pestaña de **Avisos › Adónde van**) | Los calendarios de la colección (Google, CalDAV, Outlook, enlace ICS), con la plantilla del evento, lo que recibe, la sincronización, el evento de prueba y lo que tiene que estar en él ahora. |
 | **Servidores de correo** (`servidores_email.php`, pestaña de **Avisos › Adónde van**) | Sus servidores de correo, cuantos quiera, uno de ellos el predeterminado, cada uno con la prueba de la conexión y el correo de prueba. |
 | **Qué va adónde** (`para_onde.php`, pestaña de **Avisos › Adónde van**) | La tabla de los tipos de mensaje por los destinos y calendarios, un clic en cada casilla, y la foto del reloj de cada destino. |

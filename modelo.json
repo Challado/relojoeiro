@@ -4516,5 +4516,135 @@
             "tipo": "propria",
             "observacao": "O que você mesmo faz: a pilha trocada em casa, a pulseira ajustada, a limpeza."
         }
+    ],
+    "envio": {
+        "webhook": {
+            "metodo": "GET",
+            "formato": "query",
+            "campos": [
+                {
+                    "nome": "titulo",
+                    "lugar": "corpo",
+                    "valor": "{titulo}"
+                },
+                {
+                    "nome": "mensagem",
+                    "lugar": "corpo",
+                    "valor": "{mensagem}",
+                    "limite": 3000,
+                    "excedente": "continuar"
+                }
+            ]
+        },
+        "telegram": {
+            "metodo": "POST",
+            "url": "https://api.telegram.org/bot{token}/{metodo}",
+            "formato": "multipart",
+            "campos": [
+                {
+                    "nome": "token",
+                    "lugar": "variavel",
+                    "tipo": "segredo"
+                },
+                {
+                    "nome": "metodo",
+                    "lugar": "variavel",
+                    "valor": "sendPhoto",
+                    "quando": "com_arquivo"
+                },
+                {
+                    "nome": "metodo",
+                    "lugar": "variavel",
+                    "valor": "sendMessage",
+                    "quando": "sem_arquivo"
+                },
+                {
+                    "nome": "chat_id",
+                    "lugar": "corpo",
+                    "valor": "{telegram}"
+                },
+                {
+                    "nome": "caption",
+                    "lugar": "corpo",
+                    "valor": "{titulo}\n\n{mensagem}",
+                    "quando": "com_arquivo",
+                    "limite": 1024,
+                    "excedente": "continuar"
+                },
+                {
+                    "nome": "text",
+                    "lugar": "corpo",
+                    "valor": "{titulo}\n\n{mensagem}",
+                    "quando": "sem_arquivo",
+                    "limite": 4096,
+                    "excedente": "continuar"
+                },
+                {
+                    "nome": "disable_web_page_preview",
+                    "lugar": "corpo",
+                    "valor": "true",
+                    "quando": "sem_arquivo"
+                },
+                {
+                    "nome": "photo",
+                    "lugar": "corpo",
+                    "tipo": "arquivo",
+                    "valor": "foto",
+                    "limite": 10240
+                }
+            ]
+        },
+        "email": {
+            "campos": [
+                {
+                    "nome": "para",
+                    "lugar": "para",
+                    "valor": "{email}"
+                },
+                {
+                    "nome": "assunto",
+                    "lugar": "assunto",
+                    "valor": "{titulo}"
+                },
+                {
+                    "nome": "corpo",
+                    "lugar": "corpo",
+                    "valor": "{mensagem}"
+                },
+                {
+                    "nome": "anexo",
+                    "lugar": "anexo",
+                    "tipo": "arquivo",
+                    "valor": "foto"
+                }
+            ]
+        },
+        "webpush": {
+            "campos": [
+                {
+                    "nome": "titulo",
+                    "lugar": "titulo",
+                    "valor": "{titulo}"
+                },
+                {
+                    "nome": "texto",
+                    "lugar": "texto",
+                    "valor": "{mensagem}",
+                    "limite": 3000,
+                    "excedente": "cortar"
+                },
+                {
+                    "nome": "imagem",
+                    "lugar": "imagem",
+                    "valor": "{imagem}"
+                }
+            ]
+        }
+    },
+    "contatos": [
+        {
+            "identificador": "telegram",
+            "nome": "Telegram"
+        }
     ]
 }

@@ -1,4 +1,4 @@
-<!-- origem: 9cef283e1a904417b7e5f44e3a7fc7ce1043c20d -->
+<!-- origem: a7b80b3f8fd3b7f673d120e40c168cc84af045bf -->
 <!-- parte 1 -->
 # ⌚ Relojoeiro — Relógios 2
 
@@ -468,21 +468,25 @@ investigar una pantalla lenta en un servidor: actívela, use la pantalla, lea el
 Cada colección crea sus destinos y sus calendarios en **Avisos › Adónde van** (las pestañas **Destinos** y **Calendarios**). Lo que necesita
 configuración en el servidor:
 
-- **Telegram:** cree un bot con @BotFather (él da el token) y averigüe su `chat_id` (envíe un mensaje al bot y abra
-  `https://api.telegram.org/bot<token>/getUpdates`; en un grupo, el número empieza con `-100`; en un canal, use su `@`, con el
-  bot como administrador). En **Destinos**, un destino **Telegram**, con el chat y el token (cifrado en la base; en blanco,
-  mantiene el guardado). Manda el título en negrita y el texto, en partes cuando es largo, y la foto del reloj cuando la
-  `imagem_telegram` está activada. Telegram también funciona como **webhook** (la forma de antes, que sigue valiendo): método
-  `GET` o `POST`, dirección `https://api.telegram.org/bot<token>/sendMessage`, los campos `chat_id` = el número y `text` =
-  `{mensagem}`; pero ese webhook manda solo el texto, y la foto pide el destino Telegram. Cualquier otro puente (n8n, Home
-  Assistant, su propia dirección) funciona igual: el sistema envía `{titulo}`, `{mensagem}`, `{imagem}`, `{telegram}` y `{arquivo_tipo}` donde usted los puso,
-  y lo da por enviado si la respuesta es 2xx. Los mensajes largos se dividen en partes.
-- **Un puente que acepta adjuntos** (su propio intermediario de Telegram, un n8n): recibe la foto como archivo. En el webhook,
-  método `POST`, formato **multipart**, el **Campo del archivo** con el nombre que el puente espera (por ejemplo, `anexo`), el
-  **Tamaño máximo del archivo** que acepta (por ejemplo, 2048 KB), su token en una **cabecera** (queda cifrado) y, en cada
-  campo, **cuándo** va: **siempre** (el destinatario), **solo con el archivo** (el tipo del adjunto, el pie con `{mensagem}`)
-  o **solo sin el archivo** (el texto de siempre). Con la `imagem_webhook` activada y el reloj con foto, va una petición con
-  la foto y sus campos; sin foto, o mayor que el límite, va solo el texto. Para mandar a cada persona en su Telegram, ponga `{telegram}` en el destinatario y marque a las personas en **A quién** (cada una pone su Telegram en **Mi cuenta**); el tipo del adjunto puede venir del `{arquivo_tipo}` (la tabla **Tipos de archivo**).
+- **Telegram:** cree un bot con @BotFather (él da el token). En **Destinos**, cree un destino **Telegram**: nace con la
+  petición al bot montada en los **Campos**. Abra el campo `token` (**Editar**) y ponga el token (queda cifrado; en blanco,
+  mantiene el guardado). El campo `chat_id` viene con `{telegram}`: cada persona marcada en **A quién** pone su Telegram en
+  **Mi cuenta** (el número de la conversación con el bot: envíe un mensaje al bot y abra
+  `https://api.telegram.org/bot<token>/getUpdates`). Para un grupo o un canal, cambie el valor del `chat_id` por su número
+  (en un grupo, empieza por `-100`) o por el `@` del canal, con el bot como administrador. La foto del reloj va cuando la
+  `imagem_telegram` está activada. Los límites de Telegram (1.024 caracteres en el pie, 4.096 en el texto) están en los campos
+  `caption` y `text`, con **continúa en otro envío**; si un día cambian, basta con cambiar el campo.
+- **Cualquier otro puente** (n8n, Home Assistant, su propia dirección): un destino **Webhook**, con el método, la dirección y
+  los campos que espera, cada uno con el nombre, el lugar (el cuerpo, la query de la dirección, una cabecera) y el valor con
+  los marcadores. El sistema lo considera enviado si la respuesta es 2xx; en el error, muestra lo que el puente respondió.
+- **Un puente que acepta adjuntos** (su propio intermediario de Telegram, un n8n): en el webhook, método `POST`, formato
+  **multipart**, un campo del tipo **Archivo** con el nombre que el puente espera (por ejemplo, `anexo`) y el **Límite** que
+  acepta (por ejemplo, 2048 KB), su token en un campo del lugar **cabecera** y del tipo **Secreto** y, en cada campo,
+  **cuándo** va: **siempre** (el destinatario), **solo con el archivo** (el tipo del adjunto, el pie con `{mensagem}`) o
+  **solo sin el archivo** (el texto de siempre). Con la `imagem_webhook` activada y el reloj con foto, va un envío con la
+  foto y sus campos; sin foto, o mayor que el límite, va solo el texto. Para enviar a cada persona en su Telegram, ponga
+  `{telegram}` en el destinatario y marque a las personas en **A quién**; el tipo del adjunto viene del `{arquivo_tipo}`
+  (las **Reglas del archivo**).
 - **Correo:** el servidor SMTP en el `config.php` (`SMTP_HOST`, el puerto, la seguridad, el usuario y la contraseña; en Gmail
   y en Outlook, una contraseña de aplicación) y el `EMAIL_REMETENTE`; o `EMAIL_METODO = "mail"`, con un sendmail en el
   servidor. Con el `IMAP_*`, cada correo enviado recibe una copia en Enviados. El master lo prueba en la página **Sistema**, en **Servidor
@@ -579,6 +583,17 @@ sale (vacío: el predeterminado); todo destino gana la foto propia (vacía: sigu
 tipos de archivo (`destino_webhook_tipo`) y el A quién (`destino_pessoa`); y la persona, el Telegram (`usuario.telegram`). Los
 destinos que ya existen siguen iguales: la foto por la opción, todos los tipos de archivo yendo con el valor de fábrica y el
 webhook para el dueño.
+
+**El motor de envío (v73).** Todo lo que un destino manda pasa a ser registro: la tabla `destino_campo` (el nombre, el
+lugar, el tipo, el valor, cuándo, el límite y qué pasa con lo que lo supera), la `destino_arquivo_regra` (las reglas del
+archivo), la `contato_tipo` y la `usuario_contato` (los contactos de las personas). La actualización convierte cada destino
+que ya existe, sin cambiar lo que manda: los campos, las cabeceras (secretos) y el archivo del webhook; el Para del correo,
+con el Asunto, el Cuerpo y el Adjunto; el chat y el token de Telegram, que pasa a ser una petición HTTP con los campos del
+bot; la persona del Web Push, que pasa a ser el A quién; los tipos de archivo, que pasan a ser reglas (`image/*`, `video/*`,
+`audio/*` y `*`); y el Telegram de cada persona, que pasa a ser el contacto `telegram`. Las tablas de antes
+(`destino_webhook_campo`, `destino_webhook_cabecalho`, `destino_webhook_tipo`, `destino_telegram`, `destino_webpush`) y la
+columna `usuario.telegram` salen. Los parámetros de antes de la API se siguen aceptando. En nginx, añada `envio` a la lista de
+los archivos bloqueados (el [`nginx-relogios.conf`](nginx-relogios.conf) ya lo trae).
 
 El `schema.sql` y cada migración son **un solo archivo para las cuatro bases**: la estructura (`CREATE TABLE`, `ALTER TABLE`)
 se escribe en el dialecto de MySQL, y el [`banco.php`](banco.php) la traduce para Postgres, SQLite y Firebird
@@ -753,6 +768,7 @@ ciclos mayores, que ningún `CHECK` alcanza) y las de los vínculos opcionales.
 | [`lib.php`](lib.php) | el núcleo: login, árbol, motor de fórmulas, avisos, criterios, rotación, escala, documentos |
 | [`colecoes.php`](colecoes.php) | las colecciones en el núcleo: el alcance de la petición, el `modelo.json`, los secretos cifrados, la tabla `sistema`, la migración v25 y el impacto de las eliminaciones |
 | [`alertas.php`](alertas.php) | los destinos (webhook, correo, Web Push) y los calendarios (Google, CalDAV, Outlook, ICS) |
+| [`envio.php`](envio.php) | el motor de envío: los campos registrados de cada destino, los límites, a quién y los transportes (petición HTTP, correo, Web Push) |
 | [`contas.php`](contas.php) | las cuentas: el registro abierto, Mi cuenta, las colecciones y los árboles, las invitaciones, las solicitudes, los tokens y el panel del master |
 | [`banco.php`](banco.php) | la base: la conexión con MySQL, Postgres, SQLite o Firebird, y la traducción del SQL de una a otra |
 | [`operacoes.php`](operacoes.php) | las reglas de cada escritura: validaciones y mensajes |

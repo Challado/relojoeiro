@@ -266,6 +266,15 @@ function nivel_ocultos()
     return nivel_atual() === "basico" ? NIVEL_BASICO_OCULTOS : [];
 }
 
+// Os contatos de uma pessoa para a tela (Minha conta): cada tipo cadastrado com o valor dela (null: não preencheu) e a âncora
+function contatos_api($uid)
+{
+    $meus = contatos_do_usuario($uid);
+    return array_map(function ($c) use ($meus) {
+        return ["id" => $c["id"], "identificador" => $c["identificador"], "nome" => $c["nome"], "ancora" => "{" . $c["identificador"] . "}", "valor" => $meus[$c["identificador"]] ?? null];
+    }, contatos_tipos());
+}
+
 // Os dados de um servidor de e-mail num pedido (conta: smtp_salvar e servidor_salvar), conferidos: [erros, host, porta,
 // seguranca, usuario, senha cifrada, remetente]. $atual: a conta do servidor que está sendo mudado (a senha vazia mantém a
 // dele; sem usuário, sem senha); $u: quem grava (quem não é master só usa servidores da internet)
@@ -301,7 +310,6 @@ function usuario_publico($u)
 {
     $exp = $u["expira_em"] ?? null;
     return ["id" => (int)$u["id"], "login" => $u["login"], "email" => $u["email"] ?? null, "papel" => $u["papel"], "idioma" => $u["idioma"] ?? null, "fuso" => $u["fuso"] ?? null,
-        "telegram" => ($u["telegram"] ?? null) !== null && (string)$u["telegram"] !== "" ? (string)$u["telegram"] : null,
         "nivel" => ($u["nivel"] ?? "avancado") === "basico" ? "basico" : "avancado",
         "criado" => $u["criado"], "ultimo_acesso" => $u["ultimo_acesso"] ?? null, "expira_em" => $exp, "demo" => $exp !== null,
         "dias_restantes" => $exp !== null ? max(0, (int)ceil((strtotime((string)$exp) - time()) / 86400)) : null, "bloqueado" => (int)($u["bloqueado"] ?? 0) === 1,
@@ -712,6 +720,8 @@ function conta_consulta()
             // de antes da v72; todos os servidores dela (Avisos › Servidores de e-mail) em servidores_email
             "smtp" => smtp_proprio_api($uid),
             "servidores_email" => email_servidores_api($uid),
+            // os contatos da pessoa (o cadastro do master: Telegram, WhatsApp...), cada um a âncora {identificador} dos destinos
+            "contatos" => contatos_api($uid),
             "demo_dias" => demo_dias(), "linguas" => array_map(function ($k) { return ["codigo" => $k, "nome" => LINGUAS[$k]["nome"]]; }, array_keys(LINGUAS)),
             // os modos da interface, para a escolha em Minha conta
             "niveis" => array_map(function ($k) { return ["codigo" => $k, "nome" => t(NIVEIS[$k])]; }, array_keys(NIVEIS)),
@@ -1002,7 +1012,7 @@ function op_conta($acao, $d)
                 }
             }
         }
-        $erros = array_merge($erros, pedido_campos_conferir($d, ["email", "idioma", "nivel", "fuso", "telegram", "senha", "senha_atual", "senha_confirmacao", "opcoes"], function ($k) {
+        $erros = array_merge($erros, pedido_campos_conferir($d, ["email", "idioma", "nivel", "fuso", "telegram", "contatos", "senha", "senha_atual", "senha_confirmacao", "opcoes"], function ($k) {
             if (isset(OPCOES[$k])) {
                 return t("{1}: no conta/alterar, as opções vão em opcoes[{1}] (o padrão das suas coleções); a escolha de uma coleção é o config/salvar com {1}. Nada foi gravado.", [1 => $k]);
             }
@@ -1059,13 +1069,18 @@ function op_conta($acao, $d)
                 $campos["fuso"] = trim((string)$d["fuso"]) === "navegador" ? "navegador" : fuso_valido($d["fuso"]);
             }
         }
-        // o Telegram da pessoa (@usuario ou o número da conversa): a âncora {telegram} dos webhooks que vão para ela; vazio: nenhum
-        if (array_key_exists("telegram", $d)) {
-            $tg = trim((string)$d["telegram"]);
-            if ($tg !== "" && preg_match("/^(@[A-Za-z][A-Za-z0-9_]{4,31}|-?[0-9]{1,20})\$/", $tg) !== 1) {
-                $erros[] = t("Telegram: o @ do seu usuário (como @maria_silva) ou o número da conversa (como 123456789); vazio: nenhum.");
+        // os contatos da pessoa (contatos[<identificador>]: o valor; vazio: nenhum), cada um a âncora {identificador} dos
+        // destinos que vão para ela; o telegram solto, de antes da v73, vale como contatos[telegram]
+        $contatos_novos = [];
+        foreach ((array_key_exists("telegram", $d) ? ["telegram" => $d["telegram"]] : []) + (is_array($d["contatos"] ?? null) ? $d["contatos"] : []) as $ident => $v) {
+            $tipo_c = array_values(array_filter(contatos_tipos(), function ($c) use ($ident) { return $c["identificador"] === (string)$ident; }))[0] ?? null;
+            $v = trim((string)$v);
+            if ($tipo_c === null) {
+                $erros[] = t("Contato desconhecido: {1} (os cadastrados: {2}).", [1 => $ident, 2 => implode(", ", array_column(contatos_tipos(), "identificador"))]);
+            } elseif (mb_strlen($v, "UTF-8") > 200 || preg_match('/[\x00-\x1f]/', $v) === 1) {
+                $erros[] = t("{1}: até 200 caracteres, numa linha só.", [1 => $tipo_c["nome"]]);
             } else {
-                $campos["telegram"] = $tg !== "" ? $tg : null;
+                $contatos_novos[$tipo_c["id"]] = $v;
             }
         }
         if ((string)($d["senha"] ?? "") !== "") {
@@ -1079,7 +1094,15 @@ function op_conta($acao, $d)
         }
         // os campos da conta e o padrão das coleções do dono numa transação só: uma coleção que ficaria com o horário de uso
         // invertido recusa tudo, e nada fica gravado pela metade
-        $gravar_conta = function () use ($campos, $uid) {
+        $gravar_conta = function () use ($campos, $uid, $contatos_novos) {
+            sem_escopo(function () use ($uid, $contatos_novos) {
+                foreach ($contatos_novos as $tipo_id => $v) {
+                    sql("DELETE FROM usuario_contato WHERE usuario_id = ? AND contato_tipo_id = ?", [$uid, (int)$tipo_id]);
+                    if ($v !== "") {
+                        sql("INSERT INTO usuario_contato (usuario_id, contato_tipo_id, valor) VALUES (?, ?, ?)", [$uid, (int)$tipo_id, $v]);
+                    }
+                }
+            });
             if (count($campos) > 0) {
                 sem_escopo(function () use ($campos, $uid) {
                     sql("UPDATE usuario SET " . implode(", ", array_map(function ($k) { return $k . " = ?"; }, array_keys($campos))) . " WHERE id = ?", array_merge(array_values($campos), [$uid]));
@@ -1106,10 +1129,10 @@ function op_conta($acao, $d)
                 aparelho_cookie("", true);
             }
             $msg = isset($campos["senha_hash"]) ? t("Conta atualizada. Os aparelhos lembrados foram esquecidos: entre de novo com a senha nova.") : t("Conta atualizada.");
-        } elseif (count($erros) === 0 && count($opcoes_u) > 0) {
+        } elseif (count($erros) === 0 && (count($opcoes_u) > 0 || count($contatos_novos) > 0)) {
             $msg = t("Conta atualizada.");
         } elseif (count($erros) === 0) {
-            $erros[] = t("Nada para mudar: mande email, idioma, fuso, nivel, opcoes ou senha (com senha_atual).");
+            $erros[] = t("Nada para mudar: mande email, idioma, fuso, nivel, contatos, opcoes ou senha (com senha_atual).");
         }
     } elseif ($acao === "excluir") {
         if ($u["papel"] === "master" && (int)sem_escopo(function () { return valor("SELECT COUNT(*) FROM usuario WHERE papel = 'master'"); }) <= 1) {
@@ -1224,6 +1247,41 @@ function op_conta($acao, $d)
             }
         }
         $extra = ["smtp" => smtp_proprio_api($uid)];
+    } elseif ($acao === "contato_salvar" || $acao === "contato_excluir") {
+        // o cadastro dos contatos das pessoas (só o master; do sistema todo): cada um vira a âncora {identificador} dos destinos
+        $contato_id = (int)($d["contato_id"] ?? 0);
+        $antes = array_values(array_filter(contatos_tipos(true), function ($c) use ($contato_id) { return $c["id"] === $contato_id; }))[0] ?? null;
+        if (!usuario_master()) {
+            $erros[] = t("Só o master cadastra os contatos.");
+        } elseif (($contato_id > 0 || $acao === "contato_excluir") && $antes === null) {
+            $erros[] = t("Contato não encontrado.");
+        } elseif ($acao === "contato_excluir") {
+            $usam = (int)sem_escopo(function () use ($contato_id) { return valor("SELECT COUNT(*) FROM usuario_contato WHERE contato_tipo_id = ?", [$contato_id]); });
+            sem_escopo(function () use ($contato_id) { sql("DELETE FROM contato_tipo WHERE id = ?", [$contato_id]); });
+            $msg = t("Contato {1} excluído (o de {2} pessoa(s) saiu junto).", [1 => $antes["nome"], 2 => $usam]);
+        } else {
+            $ident = strtolower(trim((string)($d["identificador"] ?? ($antes["identificador"] ?? ""))));
+            $nome_c = trim((string)($d["nome"] ?? ($antes["nome"] ?? "")));
+            if (preg_match('/^[a-z][a-z0-9_]{1,39}$/', $ident) !== 1 || isset(ENVIO_ANCORAS["{" . $ident . "}"])) {
+                $erros[] = t("Identificador do contato: letras minúsculas, números e _, começando por letra (de 2 a 40), e não o de uma âncora do sistema (titulo, mensagem, imagem, arquivo_tipo, arquivo_nome, login, email).");
+            } elseif ($nome_c === "" || mb_strlen($nome_c, "UTF-8") > 80) {
+                $erros[] = t("Dê um nome ao contato (até 80 caracteres), como WhatsApp.");
+            } elseif (count(array_filter(contatos_tipos(), function ($c) use ($ident, $contato_id) { return $c["identificador"] === $ident && $c["id"] !== $contato_id; })) > 0) {
+                $erros[] = t("Já existe o contato {1}.", [1 => $ident]);
+            } else {
+                $contato_id = (int)sem_escopo(function () use ($contato_id, $ident, $nome_c) {
+                    if ($contato_id > 0) {
+                        sql("UPDATE contato_tipo SET identificador = ?, nome = ? WHERE id = ?", [$ident, $nome_c, $contato_id]);
+                        return $contato_id;
+                    }
+                    sql("INSERT INTO contato_tipo (identificador, nome, ordem) VALUES (?, ?, ?)", [$ident, $nome_c, (int)valor("SELECT COALESCE(MAX(ordem), 0) FROM contato_tipo") + 10]);
+                    return ultimo_id();
+                });
+                $msg = t("Contato {1} salvo: a âncora dele nos destinos é {2}.", [1 => $nome_c, 2 => "{" . $ident . "}"]);
+            }
+        }
+        contatos_tipos(true);
+        $extra = ["contato_id" => $contato_id, "contatos" => contatos_api($uid)];
     } elseif ($acao === "servidor_salvar") {
         // um servidor de e-mail da pessoa (Avisos › Servidores de e-mail): id (0 cria), nome, padrao (1: os e-mails dela saem
         // por ele; o padrão de antes deixa de ser), host, porta, seguranca, usuario, senha (vazia mantém a gravada), remetente

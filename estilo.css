@@ -906,6 +906,32 @@ table.tabela-dados th.sem-caixa-alta { text-transform: none; letter-spacing: 0; 
 .form-destino .campos > * { min-width: 0; }
 .form-destino .sub-bloco table.compacta:not(.tabela-dados) { width: 100%; table-layout: fixed; }
 .form-destino .sub-bloco table.compacta:not(.tabela-dados) :is(input, select) { width: 100%; min-width: 0; }
+/* o cadastro dos campos de um destino (o motor de envio): a linha do campo e, embaixo dela, as ações (editar, subir, descer,
+   excluir); o Editar aberto ocupa a largura toda, com o formulário do campo */
+table.tabela-campos tr.linha-acoes > td { border-top: 0; padding-top: 0; }
+table.tabela-campos tbody tr:not(.linha-acoes) > td { border-bottom: 0; }
+table.tabela-campos td.valor-campo code { white-space: pre-wrap; overflow-wrap: anywhere; }
+table.tabela-campos td.valor-campo { min-width: 13rem; }
+/* o Quando numa linha só (sempre, só com o arquivo) e o Limite com espaço para a frase: nenhuma palavra partida no meio */
+table.tabela-campos tbody tr:not(.linha-acoes) > td:nth-child(5) { white-space: nowrap; }
+table.tabela-campos tbody tr:not(.linha-acoes) > td:nth-child(6) { min-width: 9rem; }
+table.tabela-campos strong > code, .acoes-campo summary code { font-size: inherit; background: none; padding: 0; }
+.acoes-campo { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; }
+.acoes-campo > details { min-width: 0; }
+.acoes-campo > details[open] { flex: 1 1 100%; order: 9; }
+.acoes-campo > details > summary { cursor: pointer; font-size: .88rem; }
+.form-campo { margin: .5rem 0 .3rem; padding: .7rem .8rem; background: #f6f7f9; border: 1px solid #e3e6ea; border-radius: 8px; }
+.form-campo > * { min-width: 0; }
+.form-campo > [data-valor] { grid-column: 1 / -1; }
+details.novo-campo { margin: .5rem 0 1rem; }
+details.novo-campo > summary { cursor: pointer; font-weight: 600; }
+table.tabela-regras :is(input:not([type=checkbox]), select) { width: 100%; min-width: 6rem; }
+@media (max-width: 900px) {
+  /* no celular a tabela dos campos vira fichas: as ações de cada campo fecham a ficha dele (as duas linhas, uma ficha só) */
+  .rolagem > table.compacta.tabela-campos:not(.tabela-faixas) > tbody > tr:not(.linha-acoes) { margin-bottom: 0; border-bottom: 0; border-radius: 8px 8px 0 0; }
+  .rolagem > table.compacta.tabela-campos:not(.tabela-faixas) > tbody > tr.linha-acoes { border-top: 1px solid var(--aco); border-radius: 0 0 8px 8px; overflow: visible; }
+  .rolagem > table.compacta.tabela-campos:not(.tabela-faixas) > tbody > tr.linha-acoes > td:first-child { background: none; font-weight: 400; font-size: .92rem; padding: .4rem .5rem; }
+}
 .config-grade > .previa-msg { min-width: 0; }
 .previa-pedido code { overflow-wrap: anywhere; }
 /* as notas com um caminho ou um endereço em código (a pasta do servidor na agenda do Google) quebram onde precisar */

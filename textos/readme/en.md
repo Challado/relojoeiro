@@ -1,4 +1,4 @@
-<!-- origem: 9cef283e1a904417b7e5f44e3a7fc7ce1043c20d -->
+<!-- origem: a7b80b3f8fd3b7f673d120e40c168cc84af045bf -->
 <!-- parte 1 -->
 # ⌚ Relojoeiro — Relógios 2
 
@@ -465,21 +465,25 @@ on a server: turn it on, use the page, read the file and turn it off (it grows w
 Each collection creates its destinations and calendars in **Alerts › Where they go** (the **Destinations** and **Calendars** tabs). What needs setting up
 on the server:
 
-- **Telegram:** create a bot with @BotFather (it gives the token) and find your `chat_id` (send the bot a message and open
-  `https://api.telegram.org/bot<token>/getUpdates`; in a group, the number starts with `-100`; in a channel, use its `@`, with
-  the bot as administrator). In **Destinations**, a **Telegram** destination, with the chat and the token (encrypted in the
-  database; left blank, it keeps the stored one). It sends the title in bold and the text, in parts when it is long, and the
-  watch photo when `imagem_telegram` is on. Telegram also works as a **webhook** (the old way, which still works): method
-  `GET` or `POST`, address `https://api.telegram.org/bot<token>/sendMessage`, the fields `chat_id` = the number and `text` =
-  `{mensagem}`; but that webhook sends only the text, and the photo needs the Telegram destination. Any other bridge (n8n,
-  Home Assistant, your own address) works the same: the system sends `{titulo}`, `{mensagem}`, `{imagem}`, `{telegram}` and `{arquivo_tipo}` where you put
-  them, and considers it sent if the response is 2xx. Long messages are split into parts.
-- **A bridge that accepts attachments** (your own Telegram intermediary, an n8n): receives the photo as a file. In the
-  webhook, method `POST`, the **multipart** format, the **File field** with the name the bridge expects (for example,
-  `anexo`), the **Maximum file size** it accepts (for example, 2048 KB), its token in a **header** (stored encrypted) and, in
-  each field, **when** it goes: **always** (the recipient), **only with the file** (the attachment type, the caption with
-  `{mensagem}`) or **only without the file** (the usual text). With `imagem_webhook` on and the watch having a photo, one
-  request goes with the photo and its fields; without a photo, or larger than the limit, only the text goes. To send to each person on their own Telegram, put `{telegram}` in the recipient and tick the people in **To whom** (each one sets their Telegram in **My account**); the attachment type can come from `{arquivo_tipo}` (the **File types** table).
+- **Telegram:** create a bot with @BotFather (it gives the token). In **Destinations**, create a **Telegram** destination: it is
+  born with the request to the bot assembled in the **Fields**. Open the `token` field (**Edit**) and enter the token (stored
+  encrypted; left blank, it keeps the stored one). The `chat_id` field comes with `{telegram}`: each person ticked in **To
+  whom** sets their Telegram in **My account** (the number of the chat with the bot: send the bot a message and open
+  `https://api.telegram.org/bot<token>/getUpdates`). For a group or a channel, replace the value of `chat_id` with its number
+  (in a group, it starts with `-100`) or with the channel's `@`, with the bot as administrator. The watch photo goes when
+  `imagem_telegram` is on. Telegram's limits (1,024 characters in the caption, 4,096 in the text) are in the `caption` and
+  `text` fields, with **continues in another send**; if they ever change, just change the field.
+- **Any other bridge** (n8n, Home Assistant, your own address): a **Webhook** destination, with the method, the address and
+  the fields it expects, each with its name, its place (the body, the address query, a header) and its value with the
+  placeholders. The system considers it sent if the response is 2xx; on error, it shows what the bridge answered.
+- **A bridge that accepts attachments** (your own Telegram intermediary, an n8n): in the webhook, method `POST`, the
+  **multipart** format, a **File**-type field with the name the bridge expects (for example, `anexo`) and the **Limit** it
+  accepts (for example, 2048 KB), its token in a field of the **header** place and of the **Secret** type and, in each field,
+  **when** it goes: **always** (the recipient), **only with the file** (the attachment type, the caption with `{mensagem}`) or
+  **only without the file** (the usual text). With `imagem_webhook` on and the watch having a photo, one send goes with the
+  photo and its fields; without a photo, or larger than the limit, only the text goes. To send to each person on their own
+  Telegram, put `{telegram}` in the recipient and tick the people in **To whom**; the attachment type comes from
+  `{arquivo_tipo}` (the **File rules**).
 - **E-mail:** the SMTP server in `config.php` (`SMTP_HOST`, the port, the security, the user and the password; on Gmail and
   Outlook, an app password) and the `EMAIL_REMETENTE`; or `EMAIL_METODO = "mail"`, with a sendmail on the server. With
   `IMAP_*`, each e-mail sent gets a copy in Sent. The master tests it on the **System** page, under **E-mail server**: the box shows what the system read from `config.php` (the method, the sender, SMTP, IMAP and POP; the passwords only as *set* or not) and points out what is wrong or missing (no `EMAIL_METODO`, a port that does not match the security, an empty password, PHP without `openssl`...). **Test the connections** signs in to SMTP, to IMAP (and checks the Sent folder) and to POP without sending anything; **Send a test e-mail** really sends one to the address you type. Then come the result of each part and the **conversation with the servers**, line by line (without the password), to find where it stopped.
@@ -565,6 +569,17 @@ password as it was, and the old table goes away. The e-mail destination gains th
 default); every destination gains its own photo choice (empty: follows the service option); the webhook gains the file types
 (`destino_webhook_tipo`) and To whom (`destino_pessoa`); and the person, the Telegram (`usuario.telegram`). Existing
 destinations stay the same: the photo by the option, every file type going with the factory value and the webhook to the owner.
+
+**The sending engine (v73).** Everything a destination sends becomes catalogue: the `destino_campo` table (the name, the
+place, the type, the value, when, the limit and what happens to what exceeds it), `destino_arquivo_regra` (the file rules),
+`contato_tipo` and `usuario_contato` (people's contacts). The update converts each existing destination, without changing
+what it sends: the webhook's fields, headers (secrets) and file; the e-mail's To, with the Subject, the Body and the
+Attachment; the Telegram's chat and token, which becomes an HTTP request with the bot's fields; the Web Push's person, who
+becomes the To whom; the file types, which become rules (`image/*`, `video/*`, `audio/*` and `*`); and each person's
+Telegram, which becomes the `telegram` contact. The previous tables (`destino_webhook_campo`, `destino_webhook_cabecalho`,
+`destino_webhook_tipo`, `destino_telegram`, `destino_webpush`) and the `usuario.telegram` column go away. The previous API
+parameters are still accepted. On nginx, add `envio` to the list of blocked files (the
+[`nginx-relogios.conf`](nginx-relogios.conf) already has it).
 
 `schema.sql` and each migration are **a single file for the four databases**: the structure (`CREATE TABLE`, `ALTER TABLE`) is
 written in MySQL's dialect, and [`banco.php`](banco.php) translates it to Postgres, SQLite and Firebird (`AUTO_INCREMENT`,
@@ -735,6 +750,7 @@ bigger cycles, which no `CHECK` reaches) and the ones for the optional links.
 | [`lib.php`](lib.php) | the core: login, tree, formula engine, alerts, criteria, rotation, schedule, documents |
 | [`colecoes.php`](colecoes.php) | the collections in the core: the request's scope, `modelo.json`, the encrypted secrets, the `sistema` table, migration v25 and the impact of deletions |
 | [`alertas.php`](alertas.php) | the destinations (webhook, e-mail, Web Push) and the calendars (Google, CalDAV, Outlook, ICS) |
+| [`envio.php`](envio.php) | the sending engine: each destination's registered fields, the limits, to whom and the transports (HTTP request, e-mail, Web Push) |
 | [`contas.php`](contas.php) | the accounts: the open sign-up, My account, the collections and the trees, the invitations, the requests, the tokens and the master's panel |
 | [`banco.php`](banco.php) | the database: the connection to MySQL, Postgres, SQLite or Firebird, and the translation of SQL from one to another |
 | [`operacoes.php`](operacoes.php) | the rules of each write: validations and messages |

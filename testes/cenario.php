@@ -460,7 +460,8 @@ if (count($sv_lista) !== 2 || ($sv_lista[0]["id"] ?? 0) !== $sv2 || ($sv_lista[0
     || strpos(json_encode($sv_conta), "segredo-do-um") !== false) {
     $falhas[] = "servidores de e-mail: " . json_encode([$sv_lista, $sv_conta["smtp"] ?? null], JSON_UNESCAPED_UNICODE);
 }
-escrever(["recurso" => "conta", "acao" => "alterar", "telegram" => "maria"], false);
+// os contatos da pessoa (v73): um que não está cadastrado é recusado; o telegram solto, de antes, vale como contatos[telegram]
+escrever(["recurso" => "conta", "acao" => "alterar", "contatos" => ["sinal_de_fumaca" => "x"]], false);
 escrever(["recurso" => "conta", "acao" => "alterar", "telegram" => "@lucas_teste"]);
 escrever(["recurso" => "destinos", "acao" => "salvar", "id" => $dest_email, "servidor_id" => 999999], false);
 escrever(["recurso" => "destinos", "acao" => "salvar", "id" => $dest_email, "servidor_id" => $sv1, "foto" => "1"]);
@@ -472,14 +473,41 @@ escrever(["recurso" => "destinos", "acao" => "salvar", "id" => $dest_wh, "tipo_e
 escrever(["recurso" => "destinos", "acao" => "foto", "id" => $dest_wh, "foto" => "0"]);
 $v72 = ler("destinos com os campos da v72", ["recurso" => "destinos"]);
 $v72_d = array_column($v72["destinos"] ?? [], null, "id");
-$v72_w = $v72_d[$dest_wh]["webhook"] ?? [];
-$v72_tipos = array_column($v72_w["tipos"] ?? [], null, "familia");
+$v72_w = $v72_d[$dest_wh] ?? [];
+$v72_tipos = array_column($v72_w["regras"] ?? [], null, "padrao");
 if (($v72_d[$dest_email]["email"]["servidor_id"] ?? null) !== $sv1 || ($v72_d[$dest_email]["email"]["servidor"] ?? "") !== "Servidor um" || ($v72_d[$dest_email]["foto"]["escolha"] ?? null) !== 1
     || ($v72_d[$dest_wh]["foto"]["escolha"] ?? null) !== 0 || ($v72_d[$dest_wh]["foto"]["ligada"] ?? null) !== false
-    || ($v72_tipos["imagem"]["envia"] ?? null) !== false || ($v72_tipos["documento"]["valor"] ?? "") !== "arquivo" || ($v72_tipos["video"]["valor"] ?? "") !== "video"
-    || ($v72_w["pessoas"] ?? null) !== [1] || count($v72_w["campos"] ?? []) !== 3) {
+    || ($v72_tipos["image/*"]["envia"] ?? null) !== false || ($v72_tipos["*"]["valor"] ?? "") !== "arquivo" || ($v72_tipos["video/*"]["valor"] ?? "") !== "video"
+    || ($v72_w["pessoas"] ?? null) !== [1] || array_column(array_values(array_filter($v72_w["campos"] ?? [], function ($c) { return $c["lugar"] === "corpo"; })), "nome") !== ["chat_id", "text", "tipo"]) {
     $falhas[] = "destinos da v72: " . json_encode([$v72_d[$dest_email] ?? null, $v72_d[$dest_wh] ?? null], JSON_UNESCAPED_UNICODE);
 }
+// o motor de envio (v73): os campos como cadastro (criar, mudar o limite, mover, excluir), as recusas, uma regra do arquivo e
+// um contato cadastrado pelo master, que vira âncora
+escrever(["recurso" => "destinos", "acao" => "campo_salvar", "id" => $dest_wh, "campo_id" => 0, "nome" => "x", "lugar" => "assunto"], false);
+escrever(["recurso" => "destinos", "acao" => "campo_salvar", "id" => $dest_wh, "campo_id" => 0, "nome" => "x", "lugar" => "corpo", "limite" => "-1"], false);
+$campo_novo = escrever(["recurso" => "destinos", "acao" => "campo_salvar", "id" => $dest_wh, "campo_id" => 0, "nome" => "prioridade", "lugar" => "corpo", "tipo" => "numero", "valor" => "3"], true, "campo_id");
+escrever(["recurso" => "destinos", "acao" => "campo_salvar", "id" => $dest_wh, "campo_id" => $campo_novo, "limite" => "10", "excedente" => "cortar"]);
+escrever(["recurso" => "destinos", "acao" => "campo_mover", "id" => $dest_wh, "campo_id" => $campo_novo, "para" => "cima"]);
+escrever(["recurso" => "destinos", "acao" => "campo_salvar", "id" => $dest_wh, "campo_id" => 0, "nome" => "X-Chave", "lugar" => "cabecalho", "tipo" => "segredo", "valor" => "chave-do-cenario"]);
+escrever(["recurso" => "destinos", "acao" => "campo_salvar", "id" => $dest_email, "campo_id" => 0, "nome" => "copia", "lugar" => "cc", "valor" => "copia@exemplo.com"]);
+escrever(["recurso" => "destinos", "acao" => "regra_salvar", "id" => $dest_wh, "regra_id" => 0, "padrao" => "imagens"], false);
+$regra_nova = escrever(["recurso" => "destinos", "acao" => "regra_salvar", "id" => $dest_wh, "regra_id" => 0, "padrao" => "application/pdf", "envia" => "1", "valor" => "pdf"], true, "regra_id");
+escrever(["recurso" => "conta", "acao" => "contato_salvar", "contato_id" => 0, "identificador" => "email", "nome" => "E-mail"], false);
+$contato_novo = escrever(["recurso" => "conta", "acao" => "contato_salvar", "contato_id" => 0, "identificador" => "whatsapp", "nome" => "WhatsApp"], true, "contato_id");
+escrever(["recurso" => "conta", "acao" => "alterar", "contatos" => ["whatsapp" => "+55 54 99999-0000"]]);
+$v73 = ler("destinos com os campos do motor de envio", ["recurso" => "destinos"]);
+$v73_w = array_column($v73["destinos"] ?? [], null, "id")[$dest_wh] ?? [];
+$v73_c = array_column($v73_w["campos"] ?? [], null, "nome");
+if (($v73_c["prioridade"]["limite"] ?? null) !== 10 || ($v73_c["prioridade"]["tipo"] ?? "") !== "numero" || ($v73_c["X-Chave"]["preenchido"] ?? null) !== true || !array_key_exists("valor", $v73_c["X-Chave"] ?? []) || $v73_c["X-Chave"]["valor"] !== null
+    || array_search("prioridade", array_column($v73_w["campos"] ?? [], "nome"), true) >= array_search("Authorization", array_column($v73_w["campos"] ?? [], "nome"), true)
+    || (array_column($v73_w["regras"] ?? [], "padrao")[0] ?? "") !== "application/pdf" || !in_array("{whatsapp}", array_column($v73["ancoras_envio"] ?? [], "ancora"), true)
+    || strpos(json_encode($v73), "chave-do-cenario") !== false) {
+    $falhas[] = "o motor de envio: " . json_encode([$v73_w["campos"] ?? null, $v73_w["regras"] ?? null], JSON_UNESCAPED_UNICODE);
+}
+escrever(["recurso" => "destinos", "acao" => "campo_excluir", "id" => $dest_wh, "campo_id" => $campo_novo]);
+escrever(["recurso" => "destinos", "acao" => "campo_excluir", "id" => $dest_wh, "campo_id" => 999999], false);
+escrever(["recurso" => "destinos", "acao" => "regra_excluir", "id" => $dest_wh, "regra_id" => $regra_nova]);
+escrever(["recurso" => "conta", "acao" => "contato_excluir", "contato_id" => $contato_novo]);
 escrever(["recurso" => "destinos", "acao" => "marcar", "id" => $dest_email, "tipo" => "nada", "envia" => "1"], false);
 escrever(["recurso" => "destinos", "acao" => "marcar", "id" => $dest_email, "tipo" => "vespera", "envia" => "talvez"], false);
 escrever(["recurso" => "destinos", "acao" => "marcar", "id" => $dest_email, "tipo" => "vespera", "envia" => "1"]);
@@ -1269,6 +1297,8 @@ $recusa_da_lista(["recurso" => "avisos", "acao" => "novo", "identificador" => "a
 $recusa_da_lista(["recurso" => "avisos", "acao" => "novo", "identificador" => "aviso_recusado", "nome" => "Aviso recusado", "expressao" => "data_compra + 365", "antecedencia_dias" => 10, "texto" => "{relogio}", "no_id" => 0, "agenda" => "nunca"], "agenda", "aviso_agenda");
 $recusa_da_lista(["recurso" => "destinos", "acao" => "salvar", "id" => 0, "tipo" => "webhook", "nome" => "Recusado", "url" => "https://exemplo.invalid/x", "metodo" => "PATCH"], "metodo", "destino_metodo");
 $recusa_da_lista(["recurso" => "destinos", "acao" => "salvar", "id" => 0, "tipo" => "webhook", "nome" => "Recusado", "url" => "https://exemplo.invalid/x", "metodo" => "POST", "formato" => "planilha"], "formato", "destino_formato");
+$recusa_da_lista(["recurso" => "destinos", "acao" => "campo_salvar", "id" => $dest_wh, "campo_id" => 0, "nome" => "recusado", "lugar" => "corpo", "quando" => "talvez"], "quando", "destino_campo_quando");
+$recusa_da_lista(["recurso" => "destinos", "acao" => "campo_salvar", "id" => $dest_wh, "campo_id" => 0, "nome" => "recusado", "lugar" => "corpo", "excedente" => "sumir"], "excedente", "destino_campo_excedente");
 $recusa_da_lista(["recurso" => "conta", "acao" => "smtp_salvar", "proprio" => 1, "host" => "smtp.exemplo.invalid", "seguranca" => "starttls"], "seguranca", "email_seguranca");
 $recusa_da_lista(["recurso" => "colecoes", "acao" => "criar", "nome" => "Recusada", "opcao" => "castelo"], "opcao", "colecao_comeca");
 $recusa_da_lista(["recurso" => "usuarios", "acao" => "alterar", "login" => "teste", "papel" => "rei"], "papel", "usuario_papel");

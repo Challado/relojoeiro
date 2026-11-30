@@ -1,4 +1,4 @@
-<!-- origem: 9cef283e1a904417b7e5f44e3a7fc7ce1043c20d -->
+<!-- origem: a7b80b3f8fd3b7f673d120e40c168cc84af045bf -->
 <!-- parte 1 -->
 # ⌚ Relojoeiro — Relógios 2
 
@@ -476,23 +476,27 @@ lesquelles se sont répétées, pour la vérification des requêtes (`testes/con
 Chaque collection crée ses destinations et ses agendas dans **Alertes › Où elles vont** (les onglets **Destinations** et **Agendas**). Ce qui demande une
 configuration sur le serveur :
 
-- **Telegram :** créez un bot avec @BotFather (il donne le jeton) et trouvez votre `chat_id` (envoyez un message au bot et
-  ouvrez `https://api.telegram.org/bot<token>/getUpdates` ; dans un groupe, le numéro commence par `-100` ; dans un canal,
-  utilisez son `@`, avec le bot comme administrateur). Dans **Destinations**, une destination **Telegram**, avec le chat et le
-  jeton (chiffré dans la base ; laissé vide, il garde celui enregistré). Elle envoie le titre en gras et le texte, par parties
-  quand il est long, et la photo de la montre quand `imagem_telegram` est activée. Telegram marche aussi comme **webhook** (la
-  façon d'avant, qui reste valable) : méthode `GET` ou `POST`, adresse `https://api.telegram.org/bot<token>/sendMessage`, les
-  champs `chat_id` = le numéro et `text` = `{mensagem}` ; mais le webhook n'envoie que le texte, et la photo demande la
-  destination Telegram. N'importe quelle autre passerelle (n8n, Home Assistant, votre propre adresse) marche pareil : le
-  système envoie `{titulo}`, `{mensagem}`, `{imagem}`, `{telegram}` et `{arquivo_tipo}` là où vous les avez mis, et considère l'envoi fait si la réponse est
-  2xx. Les longs messages sont découpés en parties.
-- **Une passerelle qui accepte les pièces jointes** (votre propre intermédiaire Telegram, un n8n) : reçoit la photo comme
-  fichier. Dans le webhook, méthode `POST`, format **multipart**, le **Champ du fichier** avec le nom que la passerelle attend
-  (par exemple, `anexo`), la **Taille maximale du fichier** qu'elle accepte (par exemple, 2048 Ko), son jeton dans un
-  **en-tête** (enregistré chiffré) et, dans chaque champ, **quand** il part : **toujours** (le destinataire), **seulement avec
-  le fichier** (le type de pièce jointe, la légende avec `{mensagem}`) ou **seulement sans le fichier** (le texte habituel).
-  Avec `imagem_webhook` activée et la montre avec une photo, une requête part avec la photo et ses champs ; sans photo, ou
-  au-delà de la limite, seul le texte part. Pour envoyer à chaque personne sur son propre Telegram, mettez `{telegram}` dans le destinataire et cochez les personnes dans **À qui** (chacune renseigne son Telegram dans **Mon compte**) ; le type de pièce jointe peut venir de `{arquivo_tipo}` (le tableau **Types de fichier**).
+- **Telegram :** créez un bot avec @BotFather (il donne le token). Dans **Destinations**, créez une destination **Telegram** :
+  elle naît avec la requête au bot montée dans les **Champs**. Ouvrez le champ `token` (**Modifier**) et mettez le token
+  (stocké chiffré ; laissé vide, il garde celui qui est enregistré). Le champ `chat_id` vient avec `{telegram}` : chaque
+  personne cochée dans **À qui** met son Telegram dans **Mon compte** (le numéro de la conversation avec le bot : envoyez un
+  message au bot et ouvrez `https://api.telegram.org/bot<token>/getUpdates`). Pour un groupe ou un canal, remplacez la valeur
+  de `chat_id` par son numéro (dans un groupe, il commence par `-100`) ou par le `@` du canal, avec le bot comme
+  administrateur. La photo de la montre part quand `imagem_telegram` est activée. Les limites de Telegram (1 024 caractères
+  dans la légende, 4 096 dans le texte) sont dans les champs `caption` et `text`, avec **continue dans un autre envoi** ; si
+  elles changent un jour, il suffit de changer le champ.
+- **N'importe quelle autre passerelle** (n8n, Home Assistant, votre propre adresse) : une destination **Webhook**, avec la
+  méthode, l'adresse et les champs qu'elle attend, chacun avec son nom, sa place (le corps, la query de l'adresse, un
+  en-tête) et sa valeur avec les repères. Le système considère l'envoi fait si la réponse est 2xx ; en cas d'erreur, il
+  montre ce que la passerelle a répondu.
+- **Une passerelle qui accepte les pièces jointes** (votre propre intermédiaire Telegram, un n8n) : dans le webhook, méthode
+  `POST`, format **multipart**, un champ de type **Fichier** avec le nom que la passerelle attend (par exemple, `anexo`) et
+  la **Limite** qu'elle accepte (par exemple, 2048 Ko), son token dans un champ du lieu **en-tête** et de type **Secret** et,
+  dans chaque champ, **quand** il part : **toujours** (le destinataire), **seulement avec le fichier** (le type de la pièce
+  jointe, la légende avec `{mensagem}`) ou **seulement sans le fichier** (le texte habituel). Avec `imagem_webhook` activée
+  et la montre ayant une photo, un envoi part avec la photo et ses champs ; sans photo, ou plus gros que la limite, seul le
+  texte part. Pour envoyer à chaque personne sur son Telegram, mettez `{telegram}` dans le destinataire et cochez les
+  personnes dans **À qui** ; le type de la pièce jointe vient de `{arquivo_tipo}` (les **Règles du fichier**).
 - **E-mail :** le serveur SMTP dans le `config.php` (`SMTP_HOST`, le port, la sécurité, l'utilisateur et le mot de passe ;
   sur Gmail et Outlook, un mot de passe d'application) et l'`EMAIL_REMETENTE` ; ou `EMAIL_METODO = "mail"`, avec un sendmail
   sur le serveur. Avec les `IMAP_*`, chaque e-mail envoyé reçoit une copie dans Envoyés. Le master le teste sur la page **Système**,
@@ -590,6 +594,17 @@ serveur par lequel elle part (vide : celui par défaut) ; toute destination gagn
 du service) ; le webhook gagne les types de fichier (`destino_webhook_tipo`) et le À qui (`destino_pessoa`) ; et la personne,
 le Telegram (`usuario.telegram`). Les destinations existantes restent identiques : la photo selon l'option, tous les types de
 fichier partant avec la valeur d'usine et le webhook vers le propriétaire.
+
+**Le moteur d'envoi (v73).** Tout ce qu'une destination envoie devient du registre : la table `destino_campo` (le nom, le
+lieu, le type, la valeur, quand, la limite et ce qu'il advient de ce qui la dépasse), la `destino_arquivo_regra` (les règles
+du fichier), la `contato_tipo` et la `usuario_contato` (les contacts des personnes). La mise à jour convertit chaque
+destination existante, sans changer ce qu'elle envoie : les champs, les en-têtes (secrets) et le fichier du webhook ; le À de
+l'e-mail, avec l'Objet, le Corps et la Pièce jointe ; le chat et le token du Telegram, qui devient une requête HTTP avec les
+champs du bot ; la personne du Web Push, qui devient le À qui ; les types de fichier, qui deviennent des règles (`image/*`,
+`video/*`, `audio/*` et `*`) ; et le Telegram de chaque personne, qui devient le contact `telegram`. Les tables d'avant
+(`destino_webhook_campo`, `destino_webhook_cabecalho`, `destino_webhook_tipo`, `destino_telegram`, `destino_webpush`) et la
+colonne `usuario.telegram` disparaissent. Les paramètres d'avant de l'API restent acceptés. Sur nginx, ajoutez `envio` à la
+liste des fichiers bloqués (le [`nginx-relogios.conf`](nginx-relogios.conf) l'a déjà).
 
 Le `schema.sql` et chaque migration sont **un seul fichier pour les quatre bases** : la structure (`CREATE TABLE`,
 `ALTER TABLE`) est écrite dans le dialecte de MySQL, et le [`banco.php`](banco.php) la traduit pour Postgres, SQLite et
@@ -771,6 +786,7 @@ vérifie aussi les cycles plus grands, qu'aucun `CHECK` n'atteint) et celles des
 | [`lib.php`](lib.php) | le noyau : identification, arbre, moteur de formules, alertes, critères, rotation, planning, documents |
 | [`colecoes.php`](colecoes.php) | les collections dans le noyau : la portée de la requête, le `modelo.json`, les secrets chiffrés, la table `sistema`, la migration v25 et l'impact des suppressions |
 | [`alertas.php`](alertas.php) | les destinations (webhook, e-mail, Web Push) et les agendas (Google, CalDAV, Outlook, ICS) |
+| [`envio.php`](envio.php) | le moteur d'envoi : les champs enregistrés de chaque destination, les limites, à qui et les transports (requête HTTP, e-mail, Web Push) |
 | [`contas.php`](contas.php) | les comptes : l'inscription ouverte, Mon compte, les collections et les arbres, les invitations, les demandes, les jetons et le panneau du master |
 | [`banco.php`](banco.php) | la base : la connexion à MySQL, Postgres, SQLite ou Firebird, et la traduction du SQL de l'une à l'autre |
 | [`operacoes.php`](operacoes.php) | les règles de chaque écriture : validations et messages |

@@ -102,9 +102,12 @@ function quadroDados(d) {
     + (u.demo ? el("p", {"class": "alerta-cron"}, t("Conta de demonstração: vence em {1} dias ({2}). Depois disso, ela e as suas coleções são apagadas. Para continuar, peça ao administrador para torná-la oficial.", {1: u.dias_restantes, 2: dataBr(u.expira_em)})) : "")
     + el("form", {"data-recurso": "conta", "class": "campos"}, el("input", {"type": "hidden", "name": "acao", "value": "alterar"})
       + parCampo(t("E-mail"), el("input", {"type": "email", "name": "email", "value": u.email || "", "maxlength": "200", "autocomplete": "off"}), "largo")
-      // o Telegram da pessoa: o {telegram} dos webhooks que vão para ela (Destinos › Para quem)
-      + parCampo(t("Telegram"), el("input", {"name": "telegram", "value": u.telegram || "", "maxlength": "64", "autocomplete": "off", "placeholder": fixo("@maria_silva")}),
-        "", ajuda("telegram-conta", t("O seu Telegram"), t("O @ do seu usuário do Telegram (como @maria_silva) ou o número da conversa (como 123456789). Os webhooks que vão para você (Avisos › Para onde vão › Destinos, Para quem) trocam o {telegram} por ele; vazio: nenhum.")))
+      // os contatos da pessoa (o cadastro do master: Telegram, WhatsApp...): cada um é a âncora {identificador} dos campos dos
+      // destinos que vão para ela (Destinos › Para quem)
+      + d.contatos.map(function (c) {
+        return parCampo(c.nome, el("input", {"name": "contatos[" + c.identificador + "]", "value": c.valor || "", "maxlength": "200", "autocomplete": "off"}),
+          "", ajuda("contato-" + c.identificador, t("O seu contato: {1}", {1: h(c.nome)}), t("O seu {1}: o usuário, o número ou o endereço por onde esse serviço fala com você (no Telegram, o @ do usuário ou o número da conversa). Os destinos que vão para você (Avisos › Para onde vão › Destinos, Para quem) trocam a âncora {2} por ele; vazio: nenhum.", {1: h(c.nome), 2: el("code", {}, h(c.ancora))})));
+      }).join("")
       + parCampo(t("Idioma"), el("select", {"name": "idioma"}, el("option", {"value": "", "selected": !u.idioma}, t("O da coleção")) + d.linguas.map(function (l) {
         return el("option", {"value": l.codigo, "selected": u.idioma === l.codigo}, h(l.nome));
       }).join("")))
@@ -218,6 +221,24 @@ function quadroPush(d) {
 }
 var CHAVES_VAPID = null;
 
+// O cadastro dos contatos das pessoas (só o master; vale para o sistema todo): cada contato é um campo de Seus dados e a
+// âncora {identificador} dos campos dos destinos. Grava pela API (recurso=conta: contato_salvar e contato_excluir)
+function quadroContatos(d) {
+  var linha = function (c) {
+    var f = "contato-" + (c ? c.id : "novo");
+    return el("tr", {}, el("td", {}, el("input", {"form": f, "name": "identificador", "value": c ? c.identificador : "", "required": true, "maxlength": "40", "autocomplete": "off", "placeholder": fixo("whatsapp"), "aria-label": t("Identificador")}))
+      + el("td", {}, el("input", {"form": f, "name": "nome", "value": c ? c.nome : "", "required": true, "maxlength": "80", "autocomplete": "off", "placeholder": fixo("WhatsApp"), "aria-label": t("Nome")}))
+      + el("td", {}, c ? el("code", {}, h(c.ancora)) : "")
+      + el("td", {}, el("div", {"class": "acoes-campo"}, el("form", {"data-recurso": "conta", "class": "form-linha", "id": f}, el("input", {"type": "hidden", "name": "acao", "value": "contato_salvar"})
+        + el("input", {"type": "hidden", "name": "contato_id", "value": c ? c.id : 0}) + el("button", {"class": "leve"}, c ? t("Salvar") : t("Adicionar")))
+        + (c ? formAcao("conta", "contato_excluir", {contato_id: c.id}, t("Excluir"), "leve discreto") : ""))));
+  };
+  return el("section", {"class": "cartao-config", "id": "contatos"}, el("h2", {}, t("Contatos das pessoas (master)"))
+    + ajudaNota("contatos-master", t("O cadastro dos contatos"), t("Cada contato cadastrado aqui (o Telegram, o WhatsApp, o Signal) vira um campo em Seus dados de cada pessoa e uma âncora dos campos dos destinos: num destino que vai para várias pessoas (Para quem), a âncora vira o valor de cada uma. O identificador é o nome da âncora (letras minúsculas, números e _). Excluir um contato apaga o valor que as pessoas puseram nele."))
+    + el("div", {"class": "rolagem"}, el("table", {"class": "compacta tabela-dados tabela-esquerda tabela-regras"}, el("thead", {}, el("tr", {}, el("th", {}, t("Identificador")) + el("th", {}, t("Nome")) + el("th", {}, t("Âncora")) + el("th", {}, "")))
+      + el("tbody", {}, d.contatos.map(linha).join("") + linha(null)))));
+}
+
 // Liga o Web Push neste navegador: registra o service worker (o sw.js, pela API), inscreve com a chave pública do servidor e
 // manda a inscrição para a API
 function ligarPush() {
@@ -281,7 +302,7 @@ function carregarConta() {
     }
     res += quadroColecoes(d) + quadroArvores(d) + quadroPedir(d)
       + el("p", {"class": "nota"}, t("Para convidar alguém para as suas coleções, ou ver quem as vê: {1}.", {1: el("a", {"href": "aprovacoes.php"}, t("Aprovações e convites"))}))
-      + quadroDados(d) + quadroApp(d) + quadroTokens(d) + quadroPush(d) + quadroEnvio(d) + quadroExcluir(d);
+      + quadroDados(d) + quadroApp(d) + quadroTokens(d) + quadroPush(d) + (d.usuario.papel === "master" ? quadroContatos(d) : "") + quadroEnvio(d) + quadroExcluir(d);
     document.getElementById("conta").innerHTML = res;
   });
 }

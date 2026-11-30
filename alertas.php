@@ -148,25 +148,16 @@ function destinos($recarregar = false)
             foreach (linhas("SELECT evento_id, envia, modelo_proprio FROM destino_evento WHERE destino_id = ?", [$id]) as $a) {
                 $x["avisos"]["ev" . (int)$a["evento_id"]] = ["envia" => (int)$a["envia"] === 1, "modelo" => $a["modelo_proprio"]];
             }
-            if ($d["tipo"] === "webhook") {
+            // o motor de envio: os campos, as regras do arquivo e para quem; e o que é do transporte (o pedido HTTP, o servidor do e-mail)
+            $x["campos"] = destino_campos_ler($id);
+            $x["regras"] = destino_regras_ler($id);
+            $x["pessoas"] = array_map("intval", array_column(linhas("SELECT usuario_id FROM destino_pessoa WHERE destino_id = ? ORDER BY usuario_id", [$id]), "usuario_id"));
+            if (envio_transporte($x) === "http") {
                 $w = linha("SELECT * FROM destino_webhook WHERE destino_id = ?", [$id]);
-                $x["webhook"] = ["metodo" => $w["metodo"] ?? "GET", "url" => $w["url"] ?? "", "formato" => $w["formato"] ?? "query", "corpo_json" => $w["corpo_json"] ?? null,
-                    "arquivo_campo" => trim((string)($w["arquivo_campo"] ?? "")) !== "" ? (string)$w["arquivo_campo"] : null, "arquivo_max_kb" => (int)($w["arquivo_max_kb"] ?? 0),
-                    "campos" => array_map(function ($c) { return ["nome" => $c["nome"], "valor" => $c["valor"], "quando" => $c["quando"] ?? "sempre"]; },
-                        linhas("SELECT nome, valor, quando FROM destino_webhook_campo WHERE destino_id = ? ORDER BY ordem, nome", [$id])),
-                    "cabecalhos" => array_map(function ($c) { return ["nome" => $c["nome"], "valor_cifrado" => $c["valor_cifrado"]]; },
-                        linhas("SELECT nome, valor_cifrado FROM destino_webhook_cabecalho WHERE destino_id = ? ORDER BY nome", [$id])),
-                    "tipos" => webhook_tipos(linhas("SELECT familia, envia, valor FROM destino_webhook_tipo WHERE destino_id = ?", [$id])),
-                    "pessoas" => array_map("intval", array_column(linhas("SELECT usuario_id FROM destino_pessoa WHERE destino_id = ? ORDER BY usuario_id", [$id]), "usuario_id"))];
+                $x["webhook"] = ["metodo" => rtrim((string)($w["metodo"] ?? "GET")), "url" => (string)($w["url"] ?? ""), "formato" => rtrim((string)($w["formato"] ?? "query")), "corpo_json" => $w["corpo_json"] ?? null];
             } elseif ($d["tipo"] === "email") {
-                $e = linha("SELECT para, servidor_id FROM destino_email WHERE destino_id = ?", [$id]);
-                $x["email"] = ["para" => (string)($e["para"] ?? ""), "servidor_id" => ($e["servidor_id"] ?? null) === null ? null : (int)$e["servidor_id"]];
-            } elseif ($d["tipo"] === "telegram") {
-                $t = linha("SELECT chat_id, token_cifrado FROM destino_telegram WHERE destino_id = ?", [$id]);
-                $x["telegram"] = ["chat_id" => (string)($t["chat_id"] ?? ""), "token_cifrado" => (string)($t["token_cifrado"] ?? "")];
-            } else {
-                $u = valor("SELECT usuario_id FROM destino_webpush WHERE destino_id = ?", [$id]);
-                $x["webpush"] = ["usuario_id" => $u === null ? null : (int)$u];
+                $e = valor("SELECT servidor_id FROM destino_email WHERE destino_id = ?", [$id]);
+                $x["email"] = ["servidor_id" => $e === null ? null : (int)$e];
             }
             $res[$id] = $x;
         }
@@ -372,320 +363,24 @@ function alertas_enviar($construir, $hoje, $titulo, $o_que)
     return $res;
 }
 
-// Manda um texto por um destino: [ok, o erro]. $relogio_id: o relógio da mensagem (com a foto ligada para o tipo do destino, a
-// foto dele vai junto: anexada no e-mail, na foto do Telegram, o link no Web Push e na âncora {imagem} do webhook)
 // O título das mensagens: a da manhã (o MSG_TITULO do config.php, senão Relógios) e a da noite (Relógio de amanhã)
 function destino_titulo($qual)
 {
     return $qual === "noite" ? t("Relógio de amanhã") : (defined("MSG_TITULO") ? (string)constant("MSG_TITULO") : t("Relógios"));
 }
 
-// A prévia do pedido de um webhook (Prévia do pedido na tela Destinos): os pedidos que sairiam com o texto e a foto do
-// relógio (como no envio, um por pessoa), com os campos já trocados e o arquivo (o nome, o tipo e o tamanho, sem os bytes)
-function destino_previa_pedidos($dest, $texto, $titulo, $relogio_id)
+// A prévia dos envios de um destino (Prévia do envio na tela Destinos): o que sairia com o texto e a foto do relógio (como no
+// envio, um por pessoa e por parte), com os campos já trocados e o arquivo (o nome, o tipo e o tamanho, sem os bytes)
+function destino_previa_envios($dest, $texto, $titulo, $relogio_id)
 {
-    if ($dest["tipo"] !== "webhook" || $texto === "") {
-        return [];
-    }
-    $foto = destino_foto($dest, $relogio_id);
-    return webhook_previa($dest["webhook"], $texto, $titulo, $foto["link"] ?? "", $foto);
+    return $texto === "" ? [] : envio_previa($dest, $texto, $titulo, destino_foto($dest, $relogio_id));
 }
 
+// Manda um texto por um destino, pelo motor de envio (envio.php): [ok, o erro]. $relogio_id: o relógio da mensagem (com a foto
+// ligada no destino, a foto dele vai nos campos do tipo arquivo e o link dela na âncora {imagem})
 function destino_enviar($dest, $texto, $titulo, $relogio_id = 0)
 {
-    $foto = destino_foto($dest, $relogio_id);
-    if ($dest["tipo"] === "webhook") {
-        return webhook_enviar($dest["webhook"], $texto, $titulo, $foto["link"] ?? "", $foto);
-    }
-    if ($dest["tipo"] === "email") {
-        return email_enviar($dest["email"]["para"], $titulo, $texto, dono_da_colecao(), $foto, destino_email_conta($dest));
-    }
-    if ($dest["tipo"] === "telegram") {
-        return telegram_enviar($dest["telegram"], $texto, $titulo, $foto);
-    }
-    return webpush_enviar_usuario($dest["webpush"]["usuario_id"], $titulo, $texto, $foto["link"] ?? null);
-}
-
-// O Telegram, pelo bot: o título em negrito e o texto (HTML do Telegram, com o texto escapado). Sem foto, o sendMessage (a
-// mensagem longa em partes de até 3.500 caracteres, entre um bloco e outro); com a foto, o sendPhoto, com o texto na legenda
-// quando cabe (1.024 caracteres), senão só o título nela e o texto em seguida, pelo sendMessage. O token nunca sai no erro
-function telegram_enviar($t, $texto, $titulo, $foto = null)
-{
-    $token = segredo_abrir($t["token_cifrado"] ?? "");
-    if ($token === null || trim($token) === "") {
-        return [false, t("o token do bot não abre (a chave dos segredos mudou?): grave o token de novo no destino")];
-    }
-    $esc = function ($x) { return htmlspecialchars((string)$x, ENT_NOQUOTES, "UTF-8"); };
-    $cabeca = trim((string)$titulo) !== "" ? "<b>" . $esc($titulo) . "</b>" : "";
-    $base = rtrim(TELEGRAM_API_URL, "/") . "/bot" . trim($token) . "/";
-    $pedir = function ($metodo, $corpo, $cab) use ($base) {
-        [$codigo, $resp, , $erro] = http_pedido("POST", $base . $metodo, $cab, $corpo);
-        $j = json_decode($resp, true);
-        if ($codigo === 200 && !empty($j["ok"])) {
-            return "";
-        }
-        return is_array($j) && isset($j["description"]) ? t("o Telegram recusou: {1}", [1 => (string)$j["description"]])
-            : ($erro !== "" ? $erro : t("o Telegram respondeu {1}", [1 => $codigo]));
-    };
-    $mensagem = function ($html) use ($t, $pedir) {
-        return $pedir("sendMessage", json_encode(["chat_id" => $t["chat_id"], "text" => $html, "parse_mode" => "HTML", "disable_web_page_preview" => true], JSON_UNESCAPED_UNICODE),
-            ["Content-Type: application/json"]);
-    };
-    // o texto em partes (escapado), cada uma com até 3.500 caracteres
-    $partes = [];
-    $atual = "";
-    foreach (explode("\n\n", (string)$texto) as $bloco) {
-        $bloco = $esc($bloco);
-        if ($atual !== "" && mb_strlen($atual) + 2 + mb_strlen($bloco) > 3500) {
-            $partes[] = $atual;
-            $atual = "";
-        }
-        $atual = $atual === "" ? $bloco : $atual . "\n\n" . $bloco;
-    }
-    if ($atual !== "") {
-        $partes[] = $atual;
-    }
-    if ($foto !== null) {
-        $inteira = $cabeca !== "" ? $cabeca . "\n\n" . implode("\n\n", $partes) : implode("\n\n", $partes);
-        $cabe = count($partes) <= 1 && mb_strlen($inteira) <= 1024;
-        $legenda = $cabe ? $inteira : $cabeca;
-        [$corpo, $tipo] = multipart_corpo(["chat_id" => (string)$t["chat_id"]] + ($legenda !== "" ? ["caption" => $legenda, "parse_mode" => "HTML"] : []), "photo", $foto);
-        $erro = $pedir("sendPhoto", $corpo, ["Content-Type: " . $tipo]);
-        if ($erro !== "") {
-            return [false, $erro];
-        }
-        if ($cabe) {
-            return [true, ""];
-        }
-        $cabeca = "";
-    }
-    foreach ($partes as $i => $parte) {
-        $erro = $mensagem($i === 0 && $cabeca !== "" ? $cabeca . "\n\n" . $parte : $parte);
-        if ($erro !== "") {
-            return [false, $erro];
-        }
-    }
-    return [true, ""];
-}
-
-// O corpo de um formulário com arquivo (multipart/form-data): os campos (nome => valor) e, com $arquivo_campo e a foto
-// (destino_foto), o arquivo nesse campo. [o corpo, o Content-Type com o separador]
-function multipart_corpo($campos, $arquivo_campo = null, $foto = null)
-{
-    $limite = "----relojoeiro" . bin2hex(random_bytes(8));
-    $corpo = "";
-    foreach ($campos as $nome => $valor) {
-        $corpo .= "--" . $limite . "\r\nContent-Disposition: form-data; name=\"" . str_replace(["\"", "\r", "\n"], "", (string)$nome) . "\"\r\n\r\n" . $valor . "\r\n";
-    }
-    if ($arquivo_campo !== null && $arquivo_campo !== "" && $foto !== null) {
-        $corpo .= "--" . $limite . "\r\nContent-Disposition: form-data; name=\"" . str_replace(["\"", "\r", "\n"], "", (string)$arquivo_campo) . "\"; filename=\"" . $foto["arquivo"] . "\"\r\n"
-            . "Content-Type: " . $foto["tipo"] . "\r\n\r\n" . $foto["dados"] . "\r\n";
-    }
-    return [$corpo . "--" . $limite . "--\r\n", "multipart/form-data; boundary=" . $limite];
-}
-
-// Os tipos de arquivo de um webhook: para cada família, se vai e o valor da âncora {arquivo_tipo}. As famílias sem linha no
-// banco valem o de fábrica (vai, com o valor de WEBHOOK_TIPOS)
-const WEBHOOK_TIPOS = ["imagem" => "foto", "documento" => "documento", "video" => "video", "audio" => "audio"];
-// o nome de cada família (a tabela Tipos de arquivo da tela Destinos)
-const WEBHOOK_FAMILIAS = ["imagem" => "Imagem", "documento" => "Documento", "video" => "Vídeo", "audio" => "Áudio"];
-tk("Imagem");
-tk("Documento");
-tk("Vídeo");
-tk("Áudio");
-// as âncoras dos campos, do corpo JSON e da URL de um webhook, e o que cada uma vira
-const WEBHOOK_ANCORAS = [
-    "{titulo}" => "o título da mensagem",
-    "{mensagem}" => "o texto da mensagem",
-    "{imagem}" => "o link da foto do relógio (com a foto ligada)",
-    "{telegram}" => "o Telegram da pessoa (Minha conta), um pedido para cada pessoa de Para quem",
-    "{arquivo_tipo}" => "o tipo do arquivo que vai junto (o valor da família na tabela Tipos de arquivo); sem arquivo, vazio",
-];
-tk("o título da mensagem");
-tk("o texto da mensagem");
-tk("o link da foto do relógio (com a foto ligada)");
-tk("o Telegram da pessoa (Minha conta), um pedido para cada pessoa de Para quem");
-tk("o tipo do arquivo que vai junto (o valor da família na tabela Tipos de arquivo); sem arquivo, vazio");
-
-function webhook_tipos($linhas)
-{
-    $res = [];
-    foreach (WEBHOOK_TIPOS as $f => $valor) {
-        $res[$f] = ["envia" => true, "valor" => $valor];
-    }
-    foreach ($linhas as $l) {
-        if (isset($res[$l["familia"]])) {
-            // o valor vazio: o padrão da família (foto, documento, video, audio)
-            $res[$l["familia"]] = ["envia" => (int)$l["envia"] === 1, "valor" => trim((string)$l["valor"]) !== "" ? (string)$l["valor"] : $res[$l["familia"]]["valor"]];
-        }
-    }
-    return $res;
-}
-
-// A família de um arquivo pelo tipo (MIME): imagem, video, audio ou documento (o resto: PDF, XML...)
-function arquivo_familia($tipo)
-{
-    $tipo = strtolower((string)$tipo);
-    foreach (["image/" => "imagem", "video/" => "video", "audio/" => "audio"] as $prefixo => $f) {
-        if (strpos($tipo, $prefixo) === 0) {
-            return $f;
-        }
-    }
-    return "documento";
-}
-
-// O arquivo que o webhook manda: só no formato multipart, com o campo do arquivo, se a família dele vai (os tipos de arquivo)
-// e dentro do tamanho máximo que a ponte aceita (arquivo_max_kb; 0: sem limite). null: a mensagem vai sem arquivo (os
-// campos sem_arquivo no lugar dos com_arquivo)
-function webhook_arquivo($w, $foto)
-{
-    if ($foto === null || ($w["formato"] ?? "") !== "multipart" || trim((string)($w["arquivo_campo"] ?? "")) === "") {
-        return null;
-    }
-    $tipos = $w["tipos"] ?? webhook_tipos([]);
-    if (empty($tipos[arquivo_familia($foto["tipo"])]["envia"])) {
-        return null;
-    }
-    $max = (int)($w["arquivo_max_kb"] ?? 0);
-    return $max > 0 && strlen((string)$foto["dados"]) > $max * 1024 ? null : $foto;
-}
-
-// Para quem vai um webhook: as pessoas escolhidas (cada uma com o Telegram dela, de Minha conta); sem nenhuma, o dono da
-// coleção. [{id, login, telegram}]
-function webhook_pessoas($w)
-{
-    $ids = $w["pessoas"] ?? [];
-    if (count($ids) === 0) {
-        $ids = [dono_da_colecao()];
-    }
-    return sem_escopo(function () use ($ids) {
-        $res = [];
-        foreach ($ids as $id) {
-            $u = linha("SELECT id, login, telegram FROM usuario WHERE id = ?", [(int)$id]);
-            if ($u) {
-                $res[] = ["id" => (int)$u["id"], "login" => (string)$u["login"], "telegram" => trim((string)($u["telegram"] ?? ""))];
-            }
-        }
-        return $res;
-    });
-}
-
-// Se o webhook usa uma âncora em algum lugar (o endereço, os campos, o corpo JSON)
-function webhook_usa($w, $ancora)
-{
-    $tudo = (string)$w["url"] . "\n" . (string)($w["corpo_json"] ?? "");
-    foreach ($w["campos"] as $c) {
-        $tudo .= "\n" . $c["valor"];
-    }
-    return strpos($tudo, $ancora) !== false;
-}
-
-// Os pedidos que o webhook faz para uma mensagem (a prévia da página e o envio usam os mesmos): para cada pessoa (o Telegram
-// dela em {telegram}) e cada parte do texto (o longo vai em partes de até 3.000 caracteres, entre um bloco e outro). Cada
-// pedido: {pessoa (o login), metodo, url, formato, campos (nome => valor, já com as âncoras e o quando de cada campo),
-// arquivo (a foto, só na primeira parte; null: nenhum), arquivo_campo, corpo (o corpo do pedido; null no GET), tipo (o
-// Content-Type), erro (a pessoa sem o Telegram, quando o webhook usa {telegram}: o pedido não vai)}
-function webhook_pedidos($w, $texto, $titulo, $imagem = "", $foto = null)
-{
-    $arquivo = webhook_arquivo($w, $foto);
-    $arquivo_tipo = $arquivo !== null ? (string)(($w["tipos"] ?? webhook_tipos([]))[arquivo_familia($arquivo["tipo"])]["valor"] ?? "") : "";
-    $partes = [];
-    $atual = "";
-    foreach (explode("\n\n", $texto) as $bloco) {
-        if ($atual !== "" && strlen($atual) + 2 + strlen($bloco) > 3000) {
-            $partes[] = $atual;
-            $atual = "";
-        }
-        $atual = $atual === "" ? $bloco : $atual . "\n\n" . $bloco;
-    }
-    if ($atual !== "") {
-        $partes[] = $atual;
-    }
-    $usa_telegram = webhook_usa($w, "{telegram}");
-    $pedidos = [];
-    foreach (webhook_pessoas($w) as $pessoa) {
-        if ($usa_telegram && $pessoa["telegram"] === "") {
-            $pedidos[] = ["pessoa" => $pessoa["login"], "erro" => t("{1} não tem o Telegram em Minha conta", [1 => $pessoa["login"]])];
-            continue;
-        }
-        foreach ($partes as $i => $parte) {
-            $com_arquivo = $arquivo !== null && $i === 0;
-            $troca = ["{titulo}" => $titulo, "{mensagem}" => $parte, "{imagem}" => (string)$imagem, "{telegram}" => $pessoa["telegram"],
-                "{arquivo_tipo}" => $com_arquivo ? $arquivo_tipo : ""];
-            $campos = [];
-            foreach ($w["campos"] as $c) {
-                $quando = $c["quando"] ?? "sempre";
-                if ($quando === "sempre" || ($quando === "com_arquivo") === $com_arquivo) {
-                    $campos[$c["nome"]] = strtr((string)$c["valor"], $troca);
-                }
-            }
-            $url = strtr((string)$w["url"], array_map("rawurlencode", $troca));
-            $corpo = null;
-            $tipo = null;
-            if ($w["formato"] === "query") {
-                $url .= count($campos) > 0 ? (strpos($url, "?") === false ? "?" : "&") . http_build_query($campos) : "";
-            } elseif ($w["formato"] === "form") {
-                $corpo = http_build_query($campos);
-                $tipo = "application/x-www-form-urlencoded";
-            } elseif ($w["formato"] === "multipart") {
-                [$corpo, $tipo] = multipart_corpo($campos, $com_arquivo ? $w["arquivo_campo"] : null, $com_arquivo ? $arquivo : null);
-            } else {
-                if (trim((string)$w["corpo_json"]) !== "") {
-                    // dentro do JSON, o texto entra já escapado (sem as aspas: o modelo tem as aspas)
-                    $corpo = strtr((string)$w["corpo_json"], array_map(function ($v) {
-                        return substr((string)json_encode((string)$v, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), 1, -1);
-                    }, $troca));
-                } else {
-                    $corpo = json_encode($campos, JSON_UNESCAPED_UNICODE);
-                }
-                $tipo = "application/json";
-            }
-            $pedidos[] = ["pessoa" => $pessoa["login"], "metodo" => $w["metodo"], "url" => $url, "formato" => $w["formato"], "campos" => $campos,
-                "arquivo" => $com_arquivo ? $arquivo : null, "arquivo_campo" => $com_arquivo ? $w["arquivo_campo"] : null, "corpo" => $corpo, "tipo" => $tipo, "erro" => null];
-        }
-    }
-    return $pedidos;
-}
-
-// A prévia dos pedidos de um webhook para a tela (sem segredos nem a foto): {pessoa, metodo, url, campos [{nome, valor}],
-// arquivo ({campo, nome, tipo, tamanho}; null), cabecalhos (os nomes), erro}
-function webhook_previa($w, $texto, $titulo, $imagem = "", $foto = null)
-{
-    return array_map(function ($p) use ($w) {
-        if ($p["erro"] !== null) {
-            return ["pessoa" => $p["pessoa"], "metodo" => null, "url" => null, "campos" => [], "arquivo" => null, "cabecalhos" => [], "erro" => $p["erro"]];
-        }
-        return ["pessoa" => $p["pessoa"], "metodo" => $p["metodo"], "url" => $p["url"],
-            "campos" => array_map(function ($n, $v) { return ["nome" => (string)$n, "valor" => (string)$v]; }, array_keys($p["campos"]), array_values($p["campos"])),
-            "arquivo" => $p["arquivo"] === null ? null : ["campo" => $p["arquivo_campo"], "nome" => $p["arquivo"]["arquivo"], "tipo" => $p["arquivo"]["tipo"], "tamanho" => strlen((string)$p["arquivo"]["dados"])],
-            "cabecalhos" => array_column($w["cabecalhos"], "nome"), "erro" => null];
-    }, webhook_pedidos($w, $texto, $titulo, $imagem, $foto));
-}
-
-// O webhook: manda os pedidos de webhook_pedidos (uma pessoa por vez, cada parte do texto, a foto como arquivo na primeira no
-// multipart), com os cabeçalhos guardados (o valor fica cifrado no banco). Vale como enviado com todos os pedidos aceitos (2xx);
-// a pessoa sem o Telegram, quando o webhook usa {telegram}, fica de fora e entra no erro
-function webhook_enviar($w, $texto, $titulo, $imagem = "", $foto = null)
-{
-    $cab = [];
-    foreach ($w["cabecalhos"] as $c) {
-        $cab[] = $c["nome"] . ": " . (string)segredo_abrir($c["valor_cifrado"]);
-    }
-    $erros = [];
-    $enviados = 0;
-    foreach (webhook_pedidos($w, $texto, $titulo, $imagem, $foto) as $p) {
-        if ($p["erro"] !== null) {
-            $erros[] = $p["erro"];
-            continue;
-        }
-        [$codigo, , , $erro] = http_pedido($p["metodo"], $p["url"], $p["tipo"] !== null ? array_merge($cab, ["Content-Type: " . $p["tipo"]]) : $cab, $p["corpo"], null, null, !colecao_do_master());
-        if ($codigo < 200 || $codigo >= 300) {
-            $erros[] = ($p["pessoa"] !== "" ? $p["pessoa"] . ": " : "") . ($erro !== "" ? $erro : t("o endereço respondeu {1}", [1 => $codigo]));
-        } else {
-            $enviados++;
-        }
-    }
-    return [count($erros) === 0 && $enviados > 0, implode("; ", array_unique($erros))];
+    return envio_enviar($dest, $texto, $titulo, destino_foto($dest, $relogio_id));
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -838,51 +533,69 @@ function dono_da_colecao()
     return $c > 0 ? (int)sem_escopo(function () use ($c) { return valor("SELECT dono_id FROM colecao WHERE id = ?", [$c]); }) : 0;
 }
 
-// A mensagem MIME (texto, UTF-8, em base64), de $de (vazio: o remetente do sistema): [cabeçalhos para o mail(), a mensagem inteira].
-// $foto (destino_foto): a foto do relógio anexada, numa mensagem multipart/mixed (o texto e a foto)
-function email_mensagem($para, $assunto, $texto, $de = "", $foto = null)
+// A mensagem MIME (texto, UTF-8, em base64), de $de (vazio: o remetente do sistema): [cabeçalhos para o mail(), o assunto
+// codificado, o corpo, a mensagem inteira]. $anexos: um arquivo (destino_foto) ou uma lista deles, numa mensagem
+// multipart/mixed (o texto e os anexos). $extra: cc (os endereços em cópia) e responder (o Reply-To); o CCO não entra na
+// mensagem (vai só no envelope, pelo email_enviar)
+function email_mensagem($para, $assunto, $texto, $de = "", $anexos = null, $extra = [])
 {
+    $anexos = $anexos === null ? [] : (isset($anexos["dados"]) ? [$anexos] : array_values($anexos));
     $de = $de !== "" ? $de : email_remetente();
     $dominio = strpos($de, "@") !== false ? substr($de, strpos($de, "@") + 1) : "relojoeiro";
-    $cab = ["From: " . $de, "MIME-Version: 1.0", "Content-Type: text/plain; charset=UTF-8", "Content-Transfer-Encoding: base64",
-        "Date: " . date("r"), "Message-ID: <" . bin2hex(random_bytes(12)) . "@" . $dominio . ">"];
+    $cab = ["From: " . $de];
+    if (count($extra["cc"] ?? []) > 0) {
+        $cab[] = "Cc: " . implode(", ", $extra["cc"]);
+    }
+    if (count($extra["responder"] ?? []) > 0) {
+        $cab[] = "Reply-To: " . implode(", ", $extra["responder"]);
+    }
+    $cab[] = "MIME-Version: 1.0";
     $assunto_c = "=?UTF-8?B?" . base64_encode($assunto) . "?=";
     $corpo = rtrim(chunk_split(base64_encode(str_replace("\n", "\r\n", str_replace("\r\n", "\n", $texto))), 76, "\r\n"));
-    if ($foto !== null) {
+    if (count($anexos) > 0) {
         $limite = "relojoeiro-" . bin2hex(random_bytes(10));
-        $cab[2] = "Content-Type: multipart/mixed; boundary=\"" . $limite . "\"";
-        unset($cab[3]);
-        $cab = array_values($cab);
-        $nome = "=?UTF-8?B?" . base64_encode($foto["arquivo"]) . "?=";
-        $corpo = "--" . $limite . "\r\nContent-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n" . $corpo . "\r\n"
-            . "--" . $limite . "\r\nContent-Type: " . $foto["tipo"] . "; name=\"" . $nome . "\"\r\nContent-Transfer-Encoding: base64\r\n"
-            . "Content-Disposition: inline; filename=\"" . $nome . "\"\r\n\r\n" . rtrim(chunk_split(base64_encode($foto["dados"]), 76, "\r\n")) . "\r\n"
-            . "--" . $limite . "--";
+        $cab[] = "Content-Type: multipart/mixed; boundary=\"" . $limite . "\"";
+        $corpo = "--" . $limite . "\r\nContent-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n" . $corpo . "\r\n";
+        foreach ($anexos as $a) {
+            $nome = "=?UTF-8?B?" . base64_encode($a["arquivo"]) . "?=";
+            $corpo .= "--" . $limite . "\r\nContent-Type: " . $a["tipo"] . "; name=\"" . $nome . "\"\r\nContent-Transfer-Encoding: base64\r\n"
+                . "Content-Disposition: " . (strpos((string)$a["tipo"], "image/") === 0 ? "inline" : "attachment") . "; filename=\"" . $nome . "\"\r\n\r\n"
+                . rtrim(chunk_split(base64_encode($a["dados"]), 76, "\r\n")) . "\r\n";
+        }
+        $corpo .= "--" . $limite . "--";
+    } else {
+        $cab[] = "Content-Type: text/plain; charset=UTF-8";
+        $cab[] = "Content-Transfer-Encoding: base64";
     }
+    $cab[] = "Date: " . date("r");
+    $cab[] = "Message-ID: <" . bin2hex(random_bytes(12)) . "@" . $dominio . ">";
     $inteira = implode("\r\n", array_merge(["To: " . $para, "Subject: " . $assunto_c], $cab)) . "\r\n\r\n" . $corpo . "\r\n";
     return [$cab, $assunto_c, $corpo, $inteira];
 }
 
 // Manda um e-mail (para: um ou mais endereços, separados por vírgula), pela conta de envio $conta (um servidor escolhido:
 // email_servidor_de) ou, sem ela, pela de $uid (o servidor padrão dele, senão o do sistema; sem $uid, o do sistema): [ok, o
-// erro]. $foto (destino_foto): a foto do relógio, anexada
-function email_enviar($para, $assunto, $texto, $uid = null, $foto = null, $conta = null)
+// erro]. $anexos: um arquivo (destino_foto) ou uma lista deles. $extra: cc, cco e responder (listas de endereços): o CC e o
+// CCO recebem como o Para (o CCO não aparece na mensagem)
+function email_enviar($para, $assunto, $texto, $uid = null, $anexos = null, $conta = null, $extra = [])
 {
     $c = $conta ?? email_conta($uid);
     $metodo = $c["metodo"];
     if ($metodo === null) {
         return [false, t("o envio de e-mail não está configurado (EMAIL_METODO no config.php, ou o servidor próprio em Minha conta)")];
     }
-    $lista = array_values(array_filter(array_map("trim", explode(",", (string)$para)), function ($x) { return filter_var($x, FILTER_VALIDATE_EMAIL) !== false; }));
+    $validos = function ($lista) { return array_values(array_filter(array_map("trim", (array)$lista), function ($x) { return filter_var($x, FILTER_VALIDATE_EMAIL) !== false; })); };
+    $lista = $validos(explode(",", (string)$para));
     if (count($lista) === 0 || $c["remetente"] === "") {
         return [false, count($lista) === 0 ? t("nenhum endereço válido em {1}", [1 => $para]) : t("falta o remetente (EMAIL_REMETENTE)")];
     }
-    [$cab, $assunto_c, $corpo, $inteira] = email_mensagem(implode(", ", $lista), $assunto, $texto, $c["remetente"], $foto);
+    $extra = ["cc" => $validos($extra["cc"] ?? []), "cco" => $validos($extra["cco"] ?? []), "responder" => $validos($extra["responder"] ?? [])];
+    [$cab, $assunto_c, $corpo, $inteira] = email_mensagem(implode(", ", $lista), $assunto, $texto, $c["remetente"], $anexos, $extra);
     if ($metodo === "mail") {
-        $ok = @mail(implode(", ", $lista), $assunto_c, $corpo, implode("\r\n", $cab));
+        $ok = @mail(implode(", ", $lista), $assunto_c, $corpo, implode("\r\n", array_merge($cab, count($extra["cco"]) > 0 ? ["Bcc: " . implode(", ", $extra["cco"])] : [])));
         $res = [$ok, $ok ? "" : t("o mail() do PHP recusou (confira o sendmail do servidor)")];
     } else {
-        $res = smtp_enviar($lista, $inteira, $c);
+        $res = smtp_enviar(array_values(array_unique(array_merge($lista, $extra["cc"], $extra["cco"]))), $inteira, $c);
     }
     // a cópia em Enviados (o IMAP do config.php) só vale para o servidor do sistema
     if ($res[0] && !$c["proprio"] && trim((string)cfg_php("IMAP_HOST", "")) !== "") {
@@ -1288,7 +1001,7 @@ function webpush_cifrar($texto, $p256dh, $auth)
 
 // Manda uma notificação para um aparelho: o código da resposta do serviço de push. $imagem: o link público da foto do relógio
 // (a notificação mostra a imagem grande, onde o aparelho sabe mostrar)
-function webpush_mandar($inscricao, $titulo, $texto, $imagem = null)
+function webpush_mandar($inscricao, $titulo, $texto, $imagem = null, $link = null)
 {
     $partes = parse_url($inscricao["endpoint"]);
     $aud = ($partes["scheme"] ?? "https") . "://" . ($partes["host"] ?? "") . (isset($partes["port"]) ? ":" . $partes["port"] : "");
@@ -1296,26 +1009,27 @@ function webpush_mandar($inscricao, $titulo, $texto, $imagem = null)
     $jwt_cab = b64url(json_encode(["typ" => "JWT", "alg" => "ES256"]));
     $jwt_corpo = b64url(json_encode(["aud" => $aud, "exp" => time() + 12 * 3600, "sub" => $assunto !== "" ? $assunto : "mailto:relojoeiro@localhost"]));
     $jwt = $jwt_cab . "." . $jwt_corpo . "." . b64url(es256_assinar($jwt_cab . "." . $jwt_corpo));
-    $corpo = webpush_cifrar(json_encode(webpush_conteudo($titulo, $texto, $imagem), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+    $corpo = webpush_cifrar(json_encode(webpush_conteudo($titulo, $texto, $imagem, $link), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
         $inscricao["p256dh"], $inscricao["auth"]);
     [$codigo] = http_pedido("POST", $inscricao["endpoint"], ["TTL: 86400", "Urgency: normal", "Content-Encoding: aes128gcm", "Content-Type: application/octet-stream",
         "Authorization: vapid t=" . $jwt . ", k=" . VAPID_PUBLICA], $corpo, null, null, true);
     return $codigo;
 }
 
-// O que vai cifrado para o aparelho (o sw.js mostra): {titulo, texto, link (o que abre no clique), imagem (o link da foto; só
-// quando há)}
-function webpush_conteudo($titulo, $texto, $imagem = null)
+// O que vai cifrado para o aparelho (o sw.js mostra): {titulo, texto, link (o que abre no clique: o do campo Link do destino,
+// senão a página Hoje), imagem (o link da foto; só quando há)}
+function webpush_conteudo($titulo, $texto, $imagem = null, $link = null)
 {
-    $c = ["titulo" => $titulo, "texto" => $texto, "link" => url_do_sistema() !== "" ? url_do_sistema() . "/index.php" : ""];
+    $c = ["titulo" => $titulo, "texto" => $texto, "link" => $link !== null && $link !== "" ? $link : (url_do_sistema() !== "" ? url_do_sistema() . "/index.php" : "")];
     if ($imagem !== null && $imagem !== "") {
         $c["imagem"] = $imagem;
     }
     return $c;
 }
 
-// Manda para todos os aparelhos de um usuário: [ok (algum chegou), o erro]. $imagem: o link da foto do relógio (ou null)
-function webpush_enviar_usuario($usuario_id, $titulo, $texto, $imagem = null)
+// Manda para todos os aparelhos de um usuário: [ok (algum chegou), o erro]. $imagem: o link da foto do relógio (ou null);
+// $link: o que abre no clique (null: a página Hoje). O tamanho do texto é o do campo do destino (o limite dele)
+function webpush_enviar_usuario($usuario_id, $titulo, $texto, $imagem = null, $link = null)
 {
     if (!vapid_configurado()) {
         return [false, t("o Web Push não está configurado (VAPID_PUBLICA e VAPID_PRIVADA no config.php)")];
@@ -1327,7 +1041,7 @@ function webpush_enviar_usuario($usuario_id, $titulo, $texto, $imagem = null)
     $chegou = 0;
     $erro = "";
     foreach ($aparelhos as $a) {
-        $codigo = webpush_mandar($a, $titulo, mb_substr($texto, 0, 3000), $imagem);
+        $codigo = webpush_mandar($a, $titulo, $texto, $imagem, $link);
         if ($codigo >= 200 && $codigo < 300) {
             $chegou++;
         } elseif ($codigo === 404 || $codigo === 410) {

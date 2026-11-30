@@ -1,4 +1,4 @@
-<!-- origem: 9cef283e1a904417b7e5f44e3a7fc7ce1043c20d -->
+<!-- origem: a7b80b3f8fd3b7f673d120e40c168cc84af045bf -->
 <!-- parte 1 -->
 # ⌚ Relojoeiro — Relógios 2
 
@@ -385,8 +385,9 @@ curl -H "X-Api-Token: $TOKEN" --data-urlencode recurso=usuarios --data-urlencode
 
 每个收藏在**提醒 › 发往何处**（**推送目标**和**日历**标签）中创建自己的推送目标和日历。需要在服务器上配置的内容：
 
-- **Telegram：**用 @BotFather 创建一个机器人（它会给出令牌），并找到你的 `chat_id`（给机器人发一条消息，然后打开 `https://api.telegram.org/bot<token>/getUpdates`；群组的编号以 `-100` 开头；频道请使用它的 `@`，并将机器人设为管理员）。在**推送目标**中新建一个 **Telegram** 推送目标，填写聊天和令牌（加密保存在数据库中；留空则保留已保存的令牌）。它发送加粗的标题和正文，正文较长时分段发送，开启 `imagem_telegram` 时附带手表照片。Telegram 也可以作为 **webhook** 使用（以前的方式，仍然有效）：方法 `GET` 或 `POST`，地址 `https://api.telegram.org/bot<token>/sendMessage`，字段 `chat_id` = 该数字，`text` = `{mensagem}`；但 webhook 只发送正文，照片需要 Telegram 推送目标。任何其他桥接服务（n8n、Home Assistant、你自己的地址）都一样：系统把 `{titulo}`、`{mensagem}`、`{imagem}`、`{telegram}` 和 `{arquivo_tipo}` 放到你指定的位置，响应为 2xx 即视为发送成功。长消息会分段发送。
-- **接受附件的桥接服务**（你自己的 Telegram 中转服务、n8n）：以文件形式接收照片。在 webhook 中，方法 `POST`，格式 **multipart**，**文件字段**填写桥接服务要求的名称（例如 `anexo`），**文件最大大小**填写它接受的上限（例如 2048 KB），它的令牌放在**请求头**中（加密保存），并在每个字段中选择它**何时**发送：**总是**（收件人）、**仅在带文件时**（附件类型、含 `{mensagem}` 的说明文字）或**仅在不带文件时**（平常的正文）。开启 `imagem_webhook` 且手表有照片时，会发送一个带照片及其字段的请求；没有照片或超过上限时，只发送正文。要发到每个人自己的 Telegram，在收件人中填 `{telegram}` 并在**去向**中勾选这些人（每人在**我的账户**中填写自己的 Telegram）；附件类型可以来自 `{arquivo_tipo}`（**文件类型**表）。
+- **Telegram：**用 @BotFather 创建一个机器人（它会给出令牌）。在**推送目标**中创建一个 **Telegram** 推送目标：它创建时，对机器人的请求已经在**字段**中配好。打开 `token` 字段（**编辑**）并填入令牌（加密保存；留空则保留已保存的）。`chat_id` 字段默认是 `{telegram}`：在**去向**中勾选的每个人在**我的账户**中填写自己的 Telegram（与机器人会话的编号：给机器人发一条消息，然后打开 `https://api.telegram.org/bot<token>/getUpdates`）。要发到群组或频道，把 `chat_id` 的值换成它的编号（群组以 `-100` 开头）或频道的 `@`，并把机器人设为管理员。开启 `imagem_telegram` 时会带上手表照片。Telegram 的限制（说明文字 1024 个字符，文本 4096 个）写在 `caption` 和 `text` 字段中，设为**在下一次发送中继续**；将来如有变化，改字段即可。
+- **任何其他桥接服务**（n8n、Home Assistant、你自己的地址）：一个 **Webhook** 推送目标，带方法、地址和它要求的字段，每个字段有名称、位置（正文、地址的 query、请求头）和带占位符的值。响应为 2xx 时系统视为已发送；出错时，会显示桥接服务返回的内容。
+- **接受附件的桥接服务**（你自己的 Telegram 中转服务、n8n）：在 webhook 中，方法 `POST`，格式 **multipart**，一个**文件**类型的字段，名称为桥接服务要求的名称（例如 `anexo`），并设置它接受的**限制**（例如 2048 KB），它的令牌放在位置为**请求头**、类型为**密文**的字段中，并为每个字段设置**何时**发送：**始终**（收件人）、**仅带文件时**（附件类型、带 `{mensagem}` 的说明文字）或**仅不带文件时**（平常的文本）。开启 `imagem_webhook` 且手表有照片时，会发出一次带照片及其字段的发送；没有照片或超过限制时，只发送文本。要发到每个人自己的 Telegram，在收件人中填 `{telegram}`，并在**去向**中勾选人员；附件类型来自 `{arquivo_tipo}`（**文件规则**）。
 - **电子邮件：**在 `config.php` 中配置 SMTP 服务器（`SMTP_HOST`、端口、安全方式、用户名和密码；Gmail 和 Outlook 需要应用专用密码）和 `EMAIL_REMETENTE`；或使用 `EMAIL_METODO = "mail"`，服务器上需有 sendmail。配置 `IMAP_*` 后，每封已发送的邮件都会在“已发送”中保存一份副本。master 可在**系统**页面的**邮件服务器**中测试：该框显示系统从 `config.php` 读到的内容（发送方式、发件人、SMTP、IMAP 和 POP；密码只显示是否*已设置*），并指出错误或缺少的地方（没有 `EMAIL_METODO`、端口与安全方式不匹配、密码为空、PHP 没有 `openssl`……）。**测试连接**会登录 SMTP、IMAP（并检查“已发送”文件夹）和 POP，但不发送任何内容；**发送一封测试邮件**会真正发到你填写的地址。之后会显示每个部分的结果以及**与服务器的对话**（逐行显示，不含密码），方便找到在哪一步停下。
 - **你自己的邮件服务器：**默认情况下，每个人发送的邮件（其收藏的邮件推送目标、邀请、访问申请及其答复）通过系统的服务器发出。愿意的人可以在**提醒 › 发往何处 › 邮件服务器**中添加自己的服务器，想要多少都行：名称、**默认**、服务器、端口、安全、用户、密码和发件人（Gmail：`smtp.gmail.com`、587、TLS、你的邮箱和一个应用专用密码；Outlook：`smtp-mail.outlook.com`、587、TLS）。默认服务器负责邀请、申请和忘记密码；每个邮件推送目标选择通过哪个发出。密码加密保存在数据库中，不会再显示（留空则保留已保存的）；**发送测试邮件**可逐个检查。一个都没有时，恢复使用系统的服务器。**我的账户 › 我的邮件发送**显示你的邮件现在通过哪里发出，并链接到列表。非 master 只能使用互联网上的服务器，不能用服务器所在网络中的；已发送中的副本（`IMAP_*`）只属于系统的服务器。
 - **Web Push：**网站必须通过 **https** 打开。master 在**我的账户 › Web Push 密钥**中生成密钥，并把两行复制到 `config.php`。之后，每个人在**我的账户**中为自己的设备打开通知（在 iPhone 上，先把网站添加到主屏幕），Web Push 推送目标会发往它所指向的人的设备。
@@ -422,6 +423,8 @@ curl -H "X-Api-Token: $TOKEN" --data-urlencode recurso=usuarios --data-urlencode
 **带文件的 webhook（v71）。** 为 webhook 新增 `multipart` 格式、文件字段及其最大大小，并为 webhook 的每个字段新增**何时**（总是、仅在带文件时、仅在不带文件时）。已有的 webhook 保持不变：字段总是发送，不发送文件。
 
 **提醒 › 发往何处（v72）。** 邮件服务器变为每人可有多个（`email_servidor` 表，带名称和默认标记）：之前自己的服务器（`usuario_smtp`，每人一个）成为第一个，即**我的服务器**，作为默认，密码保持不变，旧表删除。邮件推送目标新增发出所用的服务器（留空：默认）；每个推送目标新增自己的照片选择（留空：跟随服务选项）；webhook 新增文件类型（`destino_webhook_tipo`）和去向（`destino_pessoa`）；人员新增 Telegram（`usuario.telegram`）。已有的推送目标保持不变：照片按选项，所有文件类型都以出厂值发送，webhook 发给所有者。
+
+**发送引擎（v73）。** 推送目标发送的一切都变成登记项：`destino_campo` 表（名称、位置、类型、值、何时、限制以及超出部分如何处理）、`destino_arquivo_regra`（文件规则）、`contato_tipo` 和 `usuario_contato`（人员的联系方式）。更新会转换每个已有的推送目标，不改变它发送的内容：webhook 的字段、请求头（密文）和文件；电子邮件的收件人，连同主题、正文和附件；Telegram 的会话和令牌，变成带机器人字段的 HTTP 请求；Web Push 的人员，变成去向；文件类型，变成规则（`image/*`、`video/*`、`audio/*` 和 `*`）；每个人的 Telegram，变成联系方式 `telegram`。以前的表（`destino_webhook_campo`、`destino_webhook_cabecalho`、`destino_webhook_tipo`、`destino_telegram`、`destino_webpush`）和 `usuario.telegram` 列被移除。API 以前的参数仍然接受。在 nginx 上，请把 `envio` 加入被屏蔽文件的列表（[`nginx-relogios.conf`](nginx-relogios.conf) 已包含）。
 
 `schema.sql` 和每个迁移都是**四种数据库共用的一个文件**：结构（`CREATE TABLE`、`ALTER TABLE`）用 MySQL 方言书写，由 [`banco.php`](banco.php) 转换为 Postgres、SQLite 和 Firebird（`AUTO_INCREMENT`、`ENUM`、`TINYINT`、`DATETIME`、表内的 `INDEX`、`AFTER` 以及 `MODIFY COLUMN`，后者在 SQLite 上会重建表）。数据（`INSERT`、`UPDATE`）使用四种数据库通用的 SQL：不用 `GROUP_CONCAT`、`IF()` 或 `FIND_IN_SET`。`INSERT IGNORE`、`REPLACE INTO`、`NOW()`、`LEAST`、`GREATEST`、`LENGTH`、`DATE()`、`<=>`、`LIMIT`/`OFFSET`、不带 `FROM` 的 `SELECT`、多行 `INSERT` 和 `CONCAT` 都可以使用（`CONCAT` 不要带 NULL 参数：在 Postgres 中 NULL 会变成空文本，在 MySQL 中结果会变成 NULL）。迁移 v2 到 v8 早于这一做法，只用于升级旧的 MySQL 数据库：Postgres、SQLite 或 Firebird 数据库一创建就是当前版本。
 
@@ -525,6 +528,7 @@ curl -H "X-Api-Token: $TOKEN" --data-urlencode recurso=usuarios --data-urlencode
 | [`lib.php`](lib.php) | 核心：登录、树、公式引擎、提醒、标准、轮换、排程、文档 |
 | [`colecoes.php`](colecoes.php) | 核心中的收藏部分：请求的作用范围、`modelo.json`、加密的机密、`sistema` 表、v25 迁移和删除的影响 |
 | [`alertas.php`](alertas.php) | 推送目标（webhook、电子邮件、Web Push）和日历（Google、CalDAV、Outlook、ICS） |
+| [`envio.php`](envio.php) | 发送引擎：每个推送目标登记的字段、限制、去向和传输方式（HTTP 请求、电子邮件、Web Push） |
 | [`contas.php`](contas.php) | 账户：公开注册、我的账户、收藏和树、邀请、申请、令牌以及 master 面板 |
 | [`banco.php`](banco.php) | 数据库：与 MySQL、Postgres、SQLite 或 Firebird 的连接，以及 SQL 在它们之间的转换 |
 | [`operacoes.php`](operacoes.php) | 每次写入的规则：校验和消息 |

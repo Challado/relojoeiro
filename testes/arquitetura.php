@@ -10,7 +10,7 @@
 //      sw.js (o service worker do aplicativo: o cache dos arquivos das telas, nunca da API), sempre para o api.php; nenhum
 //      .js cita um .php que não seja o api.php ou uma página; sem eval nem new Function.
 //   4. O banco só é tocado pelo núcleo, pela API e pelo cron: as funções do banco.php só são chamadas no banco.php,
-//      lib.php, operacoes.php, colecoes.php, alertas.php, contas.php, api.php, api/, cron.php e reconstrucao.php. Os scripts de linha de comando (instalar,
+//      lib.php, operacoes.php, colecoes.php, alertas.php, envio.php, contas.php, api.php, api/, cron.php e reconstrucao.php. Os scripts de linha de comando (instalar,
 //      senha, importar) não tocam no banco: só chamam operações que a API também chama (o senha.php, a troca de senha pelo
 //      dono do servidor sem a força da Configuração, também as duas funções dele, que a API não tem de propósito).
 //   5. Os pedaços do api.php (api/*.php) não fazem nada abertos direto: começam pela guarda RELOJOEIRO_API.
@@ -69,7 +69,7 @@ $php = array_values(array_filter($repo, function ($f) { return substr($f, -4) ==
 $js = array_values(array_filter($repo, function ($f) { return substr($f, -3) === ".js" && strpos($f, "/") === false && is_file($f); }));
 
 // os .php da raiz: os internos (núcleo, banco, scripts) e as páginas (o resto, menos o api.php)
-const INTERNOS = ["lib.php", "banco.php", "config.php", "config.exemplo.php", "operacoes.php", "colecoes.php", "colunas.php", "simulador_motor.php", "fontes.php", "opcoes.php", "alertas.php", "contas.php", "pagina.php", "cron.php", "importar.php",
+const INTERNOS = ["lib.php", "banco.php", "config.php", "config.exemplo.php", "operacoes.php", "colecoes.php", "colunas.php", "simulador_motor.php", "fontes.php", "opcoes.php", "alertas.php", "envio.php", "contas.php", "pagina.php", "cron.php", "importar.php",
     "instalar.php", "senha.php", "reconstrucao.php"];
 $raiz_php = array_values(array_filter($php, function ($f) { return strpos($f, "/") === false; }));
 $paginas = array_values(array_filter($raiz_php, function ($f) { return !in_array($f, INTERNOS, true) && $f !== "api.php"; }));
@@ -154,7 +154,7 @@ foreach ($paginas as $f) {
 }
 $idiomas = definidas("textos/funcoes.php");
 $nucleo = [];
-foreach (array_merge(["lib.php", "banco.php", "operacoes.php", "colecoes.php", "colunas.php", "simulador_motor.php", "fontes.php", "opcoes.php", "alertas.php", "contas.php", "cron.php", "reconstrucao.php"], glob("api/*.php")) as $f) {
+foreach (array_merge(["lib.php", "banco.php", "operacoes.php", "colecoes.php", "colunas.php", "simulador_motor.php", "fontes.php", "opcoes.php", "alertas.php", "envio.php", "contas.php", "cron.php", "reconstrucao.php"], glob("api/*.php")) as $f) {
     $nucleo = array_merge($nucleo, definidas($f));
 }
 $fora = array_diff(array_intersect(chamadas("pagina.php"), $nucleo), ["pagina_login"]);
@@ -213,7 +213,7 @@ foreach ($js as $f) {
 
 // ---------- 4. quem toca no banco ----------
 $banco = definidas("banco.php");
-$pode_banco = array_merge(["banco.php", "lib.php", "operacoes.php", "colecoes.php", "colunas.php", "simulador_motor.php", "fontes.php", "opcoes.php", "alertas.php", "contas.php", "api.php", "cron.php", "reconstrucao.php"], glob("api/*.php"));
+$pode_banco = array_merge(["banco.php", "lib.php", "operacoes.php", "colecoes.php", "colunas.php", "simulador_motor.php", "fontes.php", "opcoes.php", "alertas.php", "envio.php", "contas.php", "api.php", "cron.php", "reconstrucao.php"], glob("api/*.php"));
 foreach ($php as $f) {
     if (strpos($f, "testes/") === 0 || in_array($f, $pode_banco, true)) {
         continue;

@@ -5630,26 +5630,75 @@ function recebe_inicial($tabela, $id)
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
-// Destinos (página Destinos, recurso=destinos). Ações:
+// Destinos (página Destinos, recurso=destinos). O que um destino manda é cadastro (os campos, o motor de envio: envio.php).
+// Ações:
 //   salvar (id: 0 cria; nome, tipo (webhook, email, webpush, telegram; só ao criar), ativo (1 ou 0), idioma (vazio: o da coleção),
-//     modelo (a mensagem padrão); o webhook: metodo (GET, POST, PUT), url, formato (query: os campos na URL; form; json),
-//     corpo_json (só no json: o modelo do corpo; vazio: os campos viram o objeto), campo_nome[], campo_valor[] e campo_quando[]
-//     (os campos, na ordem: a lista inteira; quando: sempre, com_arquivo ou sem_arquivo), arquivo_campo e arquivo_max_kb (no
-//     multipart: o campo em que a foto vai e o tamanho máximo dela), cabecalho_nome[] e cabecalho_valor[] (os cabeçalhos; o
-//     valor vazio mantém o guardado), tipo_envia[<familia>] e tipo_valor[<familia>] (os tipos de arquivo: imagem, documento,
-//     video, audio; se vai e o valor do {arquivo_tipo}), pessoa_id[] (para quem: um pedido por pessoa, com o {telegram} dela;
-//     nenhuma: o dono); o
-//     e-mail: para (um ou mais endereços, separados por vírgula) e servidor_id (um servidor do dono; vazio: o padrão); o Web Push: usuario_id (quem vê a coleção; sem ele, você); o
-//     Telegram: chat_id (o número do chat ou do grupo, ou o @canal) e token (o do bot, do @BotFather; guardado cifrado, nunca
-//     volta; vazio mantém o guardado);
-//     foto (vazio: segue a opção do serviço; 1 ou 0) e o que recebe: envia[] e modelo_<tipo>). Destino novo recebe o que o modelo.json diz.
+//     modelo (a mensagem padrão), foto (vazio: segue a opção do serviço; 1 ou 0), pessoa_id[] (para quem: um envio por pessoa,
+//     com as âncoras dela; nenhuma: o dono) e o que recebe: envia[] e modelo_<tipo>; no pedido HTTP (webhook e telegram):
+//     metodo (GET, POST, PUT), url, formato (query, form, json, multipart) e corpo_json; no e-mail: servidor_id (um servidor do
+//     dono; vazio: o padrão). Os campos, a lista inteira e na ordem: campo_nome[], campo_lugar[], campo_tipo[], campo_valor[],
+//     campo_quando[], campo_limite[] e campo_excedente[] (o valor vazio de um segredo mantém o guardado). Destino novo sem a
+//     lista nasce com os campos do tipo dele (modelo.json, envio).
+//     Os parâmetros de antes da v73 continuam valendo e viram campos: no webhook, campo_nome[], campo_valor[] e campo_quando[]
+//     sem o campo_lugar[] (os campos de texto do corpo), cabecalho_nome[] e cabecalho_valor[], arquivo_campo e arquivo_max_kb,
+//     tipo_envia[<familia>] e tipo_valor[<familia>] (as regras do arquivo); no e-mail, para; no Telegram, chat_id e token; no
+//     Web Push, usuario_id.
+//   campo_salvar (id, campo_id: 0 cria; nome, lugar, tipo, valor, quando, limite, excedente: só o que vier muda), campo_excluir
+//     (id, campo_id), campo_mover (id, campo_id, para: cima ou baixo)
+//   regra_salvar (id, regra_id: 0 cria; padrao (image/*, application/pdf, *), envia (1 ou 0), valor (o {arquivo_tipo})),
+//     regra_excluir (id, regra_id)
 //   marcar (id, tipo, envia: uma casa de O que vai para onde); foto (id, foto)
 //   excluir (id); testar (id; qual: manha (a mensagem desta manhã), noite (a da noite) ou texto (uma mensagem de teste))
 // ---------------------------------------------------------------------------------------------------------------------
+
+// Um campo de um destino conferido: [o campo pronto para gravar ({nome, lugar, tipo, valor, quando, limite, excedente}), os
+// erros]. $c: o que veio; $antes: o campo que está sendo mudado (null: novo)
+function destino_campo_conferir($transporte, $formato, $c, $antes = null)
+{
+    $erros = [];
+    $nome = trim((string)($c["nome"] ?? ($antes["nome"] ?? "")));
+    $lugar = (string)($c["lugar"] ?? ($antes["lugar"] ?? array_key_first(ENVIO_LUGARES[$transporte])));
+    $tipo = (string)($c["tipo"] ?? ($antes["tipo"] ?? ($lugar === "anexo" ? "arquivo" : "texto")));
+    $valor = str_replace("\r\n", "\n", (string)($c["valor"] ?? ($antes["valor"] ?? "")));
+    $quando = (string)($c["quando"] ?? ($antes["quando"] ?? "sempre"));
+    $quando = $quando !== "" ? $quando : "sempre";
+    $limite = trim((string)($c["limite"] ?? ($antes["limite"] ?? "0")));
+    $limite = $limite !== "" ? $limite : "0";
+    $excedente = (string)($c["excedente"] ?? ($antes["excedente"] ?? "cortar"));
+    $excedente = $excedente !== "" ? $excedente : "cortar";
+    if ($nome === "" || mb_strlen($nome, "UTF-8") > 80 || preg_match('/[\x00-\x1f]/', $nome) === 1) {
+        $erros[] = t("Dê um nome ao campo (até 80 caracteres).");
+    } elseif (!isset(ENVIO_LUGARES[$transporte][$lugar])) {
+        $erros[] = t("Campo {1}: o lugar é um de {2}.", [1 => $nome, 2 => implode(", ", array_keys(ENVIO_LUGARES[$transporte]))]);
+    } elseif (!in_array($tipo, envio_tipos_do_lugar($transporte, $lugar, $formato), true)) {
+        $erros[] = t("Campo {1}: neste lugar o tipo é um de {2}.", [1 => $nome, 2 => implode(", ", envio_tipos_do_lugar($transporte, $lugar, $formato))]);
+    } elseif ($lugar === "variavel" && (preg_match('/^[A-Za-z][A-Za-z0-9_]{0,39}$/', $nome) !== 1 || isset(ENVIO_ANCORAS["{" . $nome . "}"]) || $nome === "mensagem")) {
+        $erros[] = t("Uma variável tem nome de âncora: letras, números e _, começando por letra (até 40), e não o de uma âncora do sistema.");
+    } elseif ($lugar === "cabecalho" && preg_match('/^[A-Za-z0-9-]+$/', $nome) !== 1) {
+        $erros[] = t("O nome de um cabeçalho: letras, números e hífen.");
+    } elseif (!lista_fixa_tem("destino_campo_quando", $quando)) {
+        $erros[] = lista_fixa_recusa("quando", "destino_campo_quando");
+    } elseif (!lista_fixa_tem("destino_campo_excedente", $excedente)) {
+        $erros[] = lista_fixa_recusa("excedente", "destino_campo_excedente");
+    } elseif (preg_match('/^[0-9]{1,8}$/', $limite) !== 1) {
+        $erros[] = t("Campo {1}: o limite é um número de 0 (sem limite) a 99999999 (no texto, caracteres; no arquivo, KB).", [1 => $nome]);
+    } elseif ($tipo === "arquivo" && !isset(ENVIO_ARQUIVOS[trim($valor) !== "" ? trim($valor) : "foto"])) {
+        $erros[] = t("Campo {1}: o arquivo é um de {2}.", [1 => $nome, 2 => implode(", ", array_keys(ENVIO_ARQUIVOS))]);
+    } elseif (strlen($valor) > 20000) {
+        $erros[] = t("Campo {1}: o valor vai até 20000 caracteres.", [1 => $nome]);
+    }
+    return [["nome" => $nome, "lugar" => $lugar, "tipo" => $tipo, "valor" => $tipo === "arquivo" ? (trim($valor) !== "" ? trim($valor) : "foto") : $valor,
+        "quando" => $quando, "limite" => (int)$limite, "excedente" => $excedente], $erros];
+}
+
+// O padrão de cada família de arquivo de antes da v73 (tipo_envia[<familia>] e tipo_valor[<familia>]) e o valor de fábrica
+const DESTINO_FAMILIAS = ["imagem" => ["image/*", "foto"], "documento" => ["*", "documento"], "video" => ["video/*", "video"], "audio" => ["audio/*", "audio"]];
+
 function op_destinos($acao, $d)
 {
     $erros = [];
     $msg = "";
+    $extra = [];
     $id = (int)($d["id"] ?? 0);
     $todos = destinos(true);
     $atual = $todos[$id] ?? null;
@@ -5664,8 +5713,13 @@ function op_destinos($acao, $d)
             $d["nome"] = t(DESTINO_TIPOS[$tipo] ?? "Destino");
         }
         $erros = array_merge($erros, recebe_erros($d, "destino", $id));
-        if ($tipo === "webhook") {
-            $w = $atual["webhook"] ?? ["metodo" => "GET", "url" => "", "formato" => "query", "corpo_json" => null, "arquivo_campo" => null, "arquivo_max_kb" => 0];
+        $transporte = ENVIO_TRANSPORTE[$tipo] ?? "http";
+        $fabrica = envio_modelo($tipo);
+        $antes = $atual["campos"] ?? [];
+        $formato = "";
+        $membros = array_map("intval", array_column(membros_da_colecao(), "id"));
+        if ($transporte === "http") {
+            $w = $atual["webhook"] ?? ["metodo" => $fabrica["metodo"] ?? "GET", "url" => $fabrica["url"] ?? "", "formato" => $fabrica["formato"] ?? "query", "corpo_json" => null];
             $metodo = strtoupper((string)($d["metodo"] ?? $w["metodo"]));
             $url = trim((string)($d["url"] ?? $w["url"]));
             $formato = (string)($d["formato"] ?? $w["formato"]);
@@ -5680,30 +5734,136 @@ function op_destinos($acao, $d)
             } elseif ($metodo === "GET" && $formato !== "query") {
                 $erros[] = t("No GET, os campos vão na URL (formato query).");
             }
-            // o arquivo (só no multipart): o campo em que a foto vai e o tamanho máximo que a ponte aceita
-            $arq_campo = trim((string)($d["arquivo_campo"] ?? ($w["arquivo_campo"] ?? "")));
-            $arq_max = trim((string)($d["arquivo_max_kb"] ?? (string)($w["arquivo_max_kb"] ?? 0)));
-            if ($arq_campo !== "" && preg_match("/^[A-Za-z0-9_.\[\]-]{1,80}\$/", $arq_campo) !== 1) {
-                $erros[] = t("O campo do arquivo: letras, números, _ . - [ ], até 80 caracteres (vazio: nenhum arquivo).");
+            // o corpo JSON próprio: um JSON com as âncoras (qualquer {nome}) dentro das aspas
+            if (array_key_exists("corpo_json", $d) && trim((string)$d["corpo_json"]) !== ""
+                && json_decode((string)preg_replace('/\{[A-Za-z][A-Za-z0-9_]*\}/', "x", (string)$d["corpo_json"]), true) === null) {
+                $erros[] = t("O corpo JSON não é um JSON válido (as âncoras, como {titulo} e {mensagem}, vão dentro das aspas).");
             }
-            if ($arq_max === "" || preg_match("/^[0-9]{1,6}\$/", $arq_max) !== 1 || (int)$arq_max > 102400) {
-                $erros[] = t("O tamanho máximo do arquivo: de 0 (sem limite) a 102400 KB.");
+        } elseif ($tipo === "email") {
+            // o servidor por que sai: um do dono da coleção (vazio: o padrão dele, senão o do sistema)
+            $servidor = array_key_exists("servidor_id", $d) ? (trim((string)$d["servidor_id"]) !== "" ? (int)$d["servidor_id"] : null) : ($atual["email"]["servidor_id"] ?? null);
+            if ($servidor !== null && email_servidor_de(dono_da_colecao(), $servidor) === null) {
+                $erros[] = t("Servidor de e-mail: um dos servidores do dono da coleção (Avisos › Servidores de e-mail), ou vazio para o padrão.");
             }
+        }
+        // para quem (todo destino): as pessoas que veem a coleção (um envio para cada uma, com as âncoras dela)
+        $pessoas = array_key_exists("pessoa_id", $d) ? array_values(array_unique(array_map("intval", array_filter((array)$d["pessoa_id"], function ($x) { return (string)$x !== ""; })))) : null;
+        // (antes da v73, o Web Push tinha um usuário só: usuario_id; num Web Push novo sem ninguém, quem cria)
+        if ($tipo === "webpush" && $pessoas === null && (array_key_exists("usuario_id", $d) || !$atual)) {
+            $pessoas = [(int)($d["usuario_id"] ?? (usuario_atual()["id"] ?? 0))];
+        }
+        if ($pessoas !== null && count(array_diff($pessoas, $membros)) > 0) {
+            $erros[] = $tipo === "webpush" && array_key_exists("usuario_id", $d) ? t("O Web Push vai para alguém que vê esta coleção.") : t("Para quem: só quem vê esta coleção.");
+        }
+        // ---- os campos: a lista inteira (campo_lugar[] presente), senão os de agora (num destino novo, os de fábrica do tipo)
+        $lista_nova = array_key_exists("campo_lugar", $d);
+        $campos = null;
+        if ($lista_nova) {
+            $campos = [];
+            foreach (array_values((array)($d["campo_nome"] ?? [])) as $i => $nome) {
+                if (trim((string)$nome) === "") {
+                    continue;
+                }
+                $c = ["nome" => $nome];
+                foreach (["lugar", "tipo", "valor", "quando", "limite", "excedente"] as $k) {
+                    $v = array_values((array)($d["campo_" . $k] ?? []))[$i] ?? null;
+                    if ($v !== null) {
+                        $c[$k] = $v;
+                    }
+                }
+                [$pronto, $e] = destino_campo_conferir($transporte, $formato, $c);
+                $erros = array_merge($erros, $e);
+                // o segredo com o valor vazio mantém o guardado (o do mesmo nome, no mesmo lugar)
+                if ($pronto["tipo"] === "segredo" && $pronto["valor"] === "") {
+                    foreach ($antes as $a) {
+                        if ($a["tipo"] === "segredo" && $a["nome"] === $pronto["nome"] && $a["lugar"] === $pronto["lugar"]) {
+                            $pronto["cifrado"] = $a["valor_cifrado"];
+                        }
+                    }
+                }
+                $campos[] = $pronto;
+            }
+        } elseif (!$atual) {
+            $campos = array_map(function ($c) { return $c + ["tipo" => "texto", "valor" => "", "quando" => "sempre", "limite" => 0, "excedente" => "cortar"]; }, $fabrica["campos"] ?? []);
+        }
+        // ---- os parâmetros de antes da v73, que mudam os campos (sobre a lista de agora)
+        $base = $campos ?? array_map(function ($a) { return $a + ["cifrado" => $a["valor_cifrado"]]; }, $antes);
+        $mexeu = false;
+        if ($tipo === "webhook") {
             foreach ((array)($d["campo_quando"] ?? []) as $q) {
                 if ((string)$q !== "" && !lista_fixa_tem("destino_campo_quando", (string)$q)) {
                     $erros[] = lista_fixa_recusa("campo_quando", "destino_campo_quando");
                     break;
                 }
             }
-            if (array_key_exists("corpo_json", $d) && trim((string)$d["corpo_json"]) !== ""
-                && json_decode(strtr((string)$d["corpo_json"], ["{titulo}" => "t", "{mensagem}" => "m", "{imagem}" => "i", "{telegram}" => "g", "{arquivo_tipo}" => "a"]), true) === null) {
-                $erros[] = t("O corpo JSON não é um JSON válido (os marcadores {titulo}, {mensagem}, {imagem}, {telegram} e {arquivo_tipo} vão dentro das aspas).");
+            if (!$lista_nova && array_key_exists("campo_nome", $d)) {
+                // os campos de texto do corpo: a lista que veio no lugar dos de antes (o limite de cada um fica; num campo novo
+                // com a {mensagem}, o de sempre: até 3000 caracteres por pedido, o resto em outro)
+                $limites = [];
+                foreach ($base as $b) {
+                    if ($b["lugar"] === "corpo" && $b["tipo"] !== "arquivo") {
+                        $limites[$b["nome"]] = [$b["limite"], $b["excedente"]];
+                    }
+                }
+                $texto = [];
+                $vistos = [];
+                foreach (array_map(null, (array)$d["campo_nome"], (array)($d["campo_valor"] ?? []), array_pad((array)($d["campo_quando"] ?? []), count((array)$d["campo_nome"]), "sempre")) as [$cn, $cv, $cq]) {
+                    $cn = trim((string)$cn);
+                    if ($cn !== "" && !isset($vistos[$cn])) {
+                        $vistos[$cn] = true;
+                        $lim = $limites[$cn] ?? (strpos((string)$cv, "{mensagem}") !== false ? [3000, "continuar"] : [0, "cortar"]);
+                        $texto[] = ["nome" => corta_texto($cn, 80), "lugar" => "corpo", "tipo" => "texto", "valor" => (string)$cv,
+                            "quando" => lista_fixa_tem("destino_campo_quando", (string)$cq) ? (string)$cq : "sempre", "limite" => $lim[0], "excedente" => $lim[1]];
+                    }
+                }
+                $base = array_merge($texto, array_values(array_filter($base, function ($b) { return !($b["lugar"] === "corpo" && $b["tipo"] !== "arquivo"); })));
+                $mexeu = true;
             }
-            // os tipos de arquivo: cada família (imagem, documento, video, audio) vai ou não, e o valor do {arquivo_tipo} dela
+            if (array_key_exists("cabecalho_nome", $d)) {
+                $guardados = [];
+                foreach ($base as $b) {
+                    if ($b["lugar"] === "cabecalho" && $b["tipo"] === "segredo") {
+                        $guardados[$b["nome"]] = $b["cifrado"] ?? null;
+                    }
+                }
+                $base = array_values(array_filter($base, function ($b) { return $b["lugar"] !== "cabecalho"; }));
+                $vistos = [];
+                foreach (array_map(null, (array)$d["cabecalho_nome"], (array)($d["cabecalho_valor"] ?? [])) as [$cn, $cv]) {
+                    $cn = trim((string)$cn);
+                    if ($cn !== "" && !isset($vistos[$cn]) && preg_match("/^[A-Za-z0-9-]+\$/", $cn) === 1) {
+                        $vistos[$cn] = true;
+                        $cifrado = (string)$cv !== "" ? segredo_cifrar((string)$cv) : ($guardados[$cn] ?? null);
+                        if ($cifrado !== null) {
+                            $base[] = ["nome" => $cn, "lugar" => "cabecalho", "tipo" => "segredo", "valor" => "", "cifrado" => $cifrado, "quando" => "sempre", "limite" => 0, "excedente" => "cortar"];
+                        }
+                    }
+                }
+                $mexeu = true;
+            }
+            // o arquivo (só no multipart): o campo em que a foto vai e o tamanho máximo que a ponte aceita
+            if (array_key_exists("arquivo_campo", $d) || array_key_exists("arquivo_max_kb", $d)) {
+                $do_arquivo = array_values(array_filter($base, function ($b) { return $b["lugar"] === "corpo" && $b["tipo"] === "arquivo"; }));
+                $arq_campo = trim((string)($d["arquivo_campo"] ?? ($do_arquivo[0]["nome"] ?? "")));
+                $arq_max = trim((string)($d["arquivo_max_kb"] ?? (string)($do_arquivo[0]["limite"] ?? 0)));
+                if ($arq_campo !== "" && preg_match("/^[A-Za-z0-9_.\[\]-]{1,80}\$/", $arq_campo) !== 1) {
+                    $erros[] = t("O campo do arquivo: letras, números, _ . - [ ], até 80 caracteres (vazio: nenhum arquivo).");
+                } elseif ($arq_campo !== "" && $formato !== "multipart") {
+                    $erros[] = t("O arquivo só vai no formato multipart (no POST e no PUT).");
+                }
+                if ($arq_max === "" || preg_match("/^[0-9]{1,6}\$/", $arq_max) !== 1 || (int)$arq_max > 102400) {
+                    $erros[] = t("O tamanho máximo do arquivo: de 0 (sem limite) a 102400 KB.");
+                }
+                $base = array_values(array_filter($base, function ($b) { return !($b["lugar"] === "corpo" && $b["tipo"] === "arquivo"); }));
+                if ($arq_campo !== "") {
+                    $base[] = ["nome" => $arq_campo, "lugar" => "corpo", "tipo" => "arquivo", "valor" => "foto", "quando" => "sempre", "limite" => (int)$arq_max, "excedente" => "cortar"];
+                }
+                $mexeu = true;
+            }
+            // os tipos de arquivo de antes (por família): viram as regras do arquivo
             foreach (["tipo_envia", "tipo_valor"] as $k) {
                 foreach ((array)($d[$k] ?? []) as $fam => $v) {
-                    if (!isset(WEBHOOK_TIPOS[(string)$fam])) {
-                        $erros[] = t("Tipo de arquivo desconhecido: {1} (use {2}).", [1 => $fam, 2 => implode(", ", array_keys(WEBHOOK_TIPOS))]);
+                    if (!isset(DESTINO_FAMILIAS[(string)$fam])) {
+                        $erros[] = t("Tipo de arquivo desconhecido: {1} (use {2}).", [1 => $fam, 2 => implode(", ", array_keys(DESTINO_FAMILIAS))]);
                         break 2;
                     }
                     if ($k === "tipo_envia" && !in_array((string)$v, ["0", "1"], true)) {
@@ -5716,39 +5876,45 @@ function op_destinos($acao, $d)
                     }
                 }
             }
-            // para quem: as pessoas que veem a coleção (cada uma ganha um pedido, com o {telegram} dela)
-            $membros = array_map("intval", array_column(membros_da_colecao(), "id"));
-            $pessoas = array_key_exists("pessoa_id", $d) ? array_values(array_unique(array_map("intval", array_filter((array)$d["pessoa_id"], function ($x) { return (string)$x !== ""; })))) : null;
-            if ($pessoas !== null && count(array_diff($pessoas, $membros)) > 0) {
-                $erros[] = t("Para quem: só quem vê esta coleção.");
-            }
-        } elseif ($tipo === "email") {
-            $para = trim((string)($d["para"] ?? ($atual["email"]["para"] ?? "")));
+        } elseif ($tipo === "email" && array_key_exists("para", $d)) {
+            // para: os endereços (ou âncoras, como {email}) de antes da v73, num campo Para só
+            $para = trim((string)($d["para"] ?? ""));
             $lista = array_filter(array_map("trim", explode(",", $para)));
-            if (count($lista) === 0 || strlen($para) > 500 || count(array_filter($lista, function ($x) { return filter_var($x, FILTER_VALIDATE_EMAIL) === false; })) > 0) {
+            if (count($lista) === 0 || strlen($para) > 500 || count(array_filter($lista, function ($x) { return strpos($x, "{") === false && filter_var($x, FILTER_VALIDATE_EMAIL) === false; })) > 0) {
                 $erros[] = t("Para: um ou mais e-mails, separados por vírgula.");
             }
-            // o servidor por que sai: um do dono da coleção (vazio: o padrão dele, senão o do sistema)
-            $servidor = array_key_exists("servidor_id", $d) ? (trim((string)$d["servidor_id"]) !== "" ? (int)$d["servidor_id"] : null) : ($atual["email"]["servidor_id"] ?? null);
-            if ($servidor !== null && email_servidor_de(dono_da_colecao(), $servidor) === null) {
-                $erros[] = t("Servidor de e-mail: um dos servidores do dono da coleção (Avisos › Servidores de e-mail), ou vazio para o padrão.");
+            $primeiro = true;
+            $base = array_values(array_filter(array_map(function ($b) use ($para, &$primeiro) {
+                if ($b["lugar"] !== "para") {
+                    return $b;
+                }
+                if (!$primeiro) {
+                    return null;
+                }
+                $primeiro = false;
+                return ["valor" => $para] + $b;
+            }, $base)));
+            if ($primeiro) {
+                array_unshift($base, ["nome" => "para", "lugar" => "para", "tipo" => "texto", "valor" => $para, "quando" => "sempre", "limite" => 0, "excedente" => "cortar"]);
             }
-        } elseif ($tipo === "telegram") {
-            $chat = trim((string)($d["chat_id"] ?? ($atual["telegram"]["chat_id"] ?? "")));
+            $mexeu = true;
+        } elseif ($tipo === "telegram" && (array_key_exists("chat_id", $d) || array_key_exists("token", $d))) {
+            // chat_id e token de antes da v73: o valor dos campos chat_id e token do modelo
+            $campo_de = function ($nome) use ($base) { foreach ($base as $b) { if ($b["nome"] === $nome) { return $b; } } return null; };
+            $chat = trim((string)($d["chat_id"] ?? ($campo_de("chat_id")["valor"] ?? "")));
             $token_novo = trim((string)($d["token"] ?? ""));
-            if (preg_match("/^(-?[0-9]{1,20}|@[A-Za-z][A-Za-z0-9_]{4,31})\$/", $chat) !== 1) {
+            if (strpos($chat, "{") === false && preg_match("/^(-?[0-9]{1,20}|@[A-Za-z][A-Za-z0-9_]{4,31})\$/", $chat) !== 1) {
                 $erros[] = t("Chat do Telegram: o número do chat ou do grupo (como 123456789 ou -1001234567890) ou o @ do canal.");
             }
             if ($token_novo !== "" && preg_match("/^[0-9]{3,15}:[A-Za-z0-9_-]{20,80}\$/", $token_novo) !== 1) {
                 $erros[] = t("O token do bot é o que o @BotFather dá, como 123456789:AAH... (o número, dois-pontos e o código).");
-            } elseif ($token_novo === "" && segredo_abrir($atual["telegram"]["token_cifrado"] ?? "") === null) {
+            } elseif ($token_novo === "" && segredo_abrir($campo_de("token")["cifrado"] ?? "") === null) {
                 $erros[] = t("Falta o token do bot (o que o @BotFather dá).");
             }
-        } elseif ($tipo === "webpush") {
-            $uid = (int)($d["usuario_id"] ?? ($atual["webpush"]["usuario_id"] ?? (usuario_atual()["id"] ?? 0)));
-            if (!in_array($uid, array_map("intval", array_column(membros_da_colecao(), "id")), true)) {
-                $erros[] = t("O Web Push vai para alguém que vê esta coleção.");
-            }
+            $base = array_map(function ($b) use ($chat, $token_novo) {
+                return $b["nome"] === "chat_id" ? ["valor" => $chat] + $b : ($b["nome"] === "token" && $token_novo !== "" ? ["cifrado" => segredo_cifrar($token_novo)] + $b : $b);
+            }, $base);
+            $mexeu = true;
         }
         $foto = array_key_exists("foto", $d) ? destino_foto_valor($d["foto"]) : ($atual["foto_escolha"] ?? null);
         if ($foto === false) {
@@ -5771,80 +5937,132 @@ function op_destinos($acao, $d)
                 $id = ultimo_id();
                 recebe_inicial("destino", $id);
             }
-            if ($tipo === "webhook") {
-                sql("DELETE FROM destino_webhook_campo WHERE destino_id = ?", [$id]);
-                $cab_antes = [];
-                foreach (($atual["webhook"]["cabecalhos"] ?? []) as $c) {
-                    $cab_antes[$c["nome"]] = $c["valor_cifrado"];
-                }
-                if ($atual) {
-                    sql("UPDATE destino_webhook SET metodo = ?, url = ?, formato = ?, corpo_json = ?, arquivo_campo = ?, arquivo_max_kb = ? WHERE destino_id = ?",
-                        [$metodo, $url, $formato, $formato === "json" ? (array_key_exists("corpo_json", $d) ? (trim((string)$d["corpo_json"]) !== "" ? (string)$d["corpo_json"] : null) : $w["corpo_json"]) : null,
-                            $arq_campo !== "" ? $arq_campo : null, (int)$arq_max, $id]);
-                } else {
-                    sql("INSERT INTO destino_webhook (destino_id, metodo, url, formato, corpo_json, arquivo_campo, arquivo_max_kb) VALUES (?, ?, ?, ?, ?, ?, ?)",
-                        [$id, $metodo, $url, $formato, $formato === "json" && trim((string)($d["corpo_json"] ?? "")) !== "" ? (string)$d["corpo_json"] : null,
-                            $arq_campo !== "" ? $arq_campo : null, (int)$arq_max]);
-                }
-                // os campos: a lista que veio (sem ela, os de antes; no destino novo, titulo e mensagem)
-                $campos = array_key_exists("campo_nome", $d) ? array_map(null, (array)$d["campo_nome"], (array)($d["campo_valor"] ?? []), array_pad((array)($d["campo_quando"] ?? []), count((array)$d["campo_nome"]), "sempre"))
-                    : ($atual ? array_map(function ($c) { return [$c["nome"], $c["valor"], $c["quando"] ?? "sempre"]; }, $atual["webhook"]["campos"]) : [["titulo", "{titulo}", "sempre"], ["mensagem", "{mensagem}", "sempre"]]);
-                $ordem = 0;
-                $vistos = [];
-                foreach ($campos as [$cn, $cv, $cq]) {
-                    $cn = trim((string)$cn);
-                    if ($cn !== "" && !isset($vistos[$cn])) {
-                        $vistos[$cn] = true;
-                        sql("INSERT INTO destino_webhook_campo (destino_id, nome, valor, ordem, quando) VALUES (?, ?, ?, ?, ?)",
-                            [$id, corta_texto($cn, 80), (string)$cv, ++$ordem, lista_fixa_tem("destino_campo_quando", (string)$cq) ? (string)$cq : "sempre"]);
-                    }
-                }
-                // os tipos de arquivo: os que vieram mudam (envia e valor); os outros ficam como estavam
-                foreach (array_keys(WEBHOOK_TIPOS) as $fam) {
-                    if (array_key_exists($fam, (array)($d["tipo_envia"] ?? [])) || array_key_exists($fam, (array)($d["tipo_valor"] ?? []))) {
-                        $antes = $atual["webhook"]["tipos"][$fam] ?? ["envia" => true, "valor" => WEBHOOK_TIPOS[$fam]];
-                        $envia_f = array_key_exists($fam, (array)($d["tipo_envia"] ?? [])) ? (string)$d["tipo_envia"][$fam] === "1" : $antes["envia"];
-                        $valor_f = array_key_exists($fam, (array)($d["tipo_valor"] ?? [])) ? trim((string)$d["tipo_valor"][$fam]) : $antes["valor"];
-                        sql("DELETE FROM destino_webhook_tipo WHERE destino_id = ? AND familia = ?", [$id, $fam]);
-                        sql("INSERT INTO destino_webhook_tipo (destino_id, familia, envia, valor) VALUES (?, ?, ?, ?)", [$id, $fam, $envia_f ? 1 : 0, $valor_f !== "" ? $valor_f : null]);
-                    }
-                }
-                if ($pessoas !== null) {
-                    sql("DELETE FROM destino_pessoa WHERE destino_id = ?", [$id]);
-                    foreach ($pessoas as $p_id) {
-                        sql("INSERT INTO destino_pessoa (destino_id, usuario_id) VALUES (?, ?)", [$id, $p_id]);
-                    }
-                }
-                if (array_key_exists("cabecalho_nome", $d)) {
-                    sql("DELETE FROM destino_webhook_cabecalho WHERE destino_id = ?", [$id]);
-                    $vistos = [];
-                    foreach (array_map(null, (array)$d["cabecalho_nome"], (array)($d["cabecalho_valor"] ?? [])) as [$cn, $cv]) {
-                        $cn = trim((string)$cn);
-                        if ($cn !== "" && !isset($vistos[$cn]) && preg_match("/^[A-Za-z0-9-]+\$/", $cn) === 1) {
-                            $vistos[$cn] = true;
-                            $cifrado = (string)$cv !== "" ? segredo_cifrar((string)$cv) : ($cab_antes[$cn] ?? null);
-                            if ($cifrado !== null) {
-                                sql("INSERT INTO destino_webhook_cabecalho (destino_id, nome, valor_cifrado) VALUES (?, ?, ?)", [$id, $cn, $cifrado]);
-                            }
-                        }
-                    }
-                }
+            if ($transporte === "http") {
+                $cj = $formato === "json" ? (array_key_exists("corpo_json", $d) ? (trim((string)$d["corpo_json"]) !== "" ? (string)$d["corpo_json"] : null) : $w["corpo_json"]) : null;
+                sql("DELETE FROM destino_webhook WHERE destino_id = ?", [$id]);
+                sql("INSERT INTO destino_webhook (destino_id, metodo, url, formato, corpo_json) VALUES (?, ?, ?, ?, ?)", [$id, $metodo, $url, $formato, $cj]);
             } elseif ($tipo === "email") {
                 sql("DELETE FROM destino_email WHERE destino_id = ?", [$id]);
-                sql("INSERT INTO destino_email (destino_id, para, servidor_id) VALUES (?, ?, ?)", [$id, $para, $servidor]);
-            } elseif ($tipo === "telegram") {
-                // o token vazio mantém o guardado (ele nunca volta para a tela)
-                $cifrado = $token_novo !== "" ? segredo_cifrar($token_novo) : (string)$atual["telegram"]["token_cifrado"];
-                sql("DELETE FROM destino_telegram WHERE destino_id = ?", [$id]);
-                sql("INSERT INTO destino_telegram (destino_id, chat_id, token_cifrado) VALUES (?, ?, ?)", [$id, $chat, $cifrado]);
-            } else {
-                sql("DELETE FROM destino_webpush WHERE destino_id = ?", [$id]);
-                sql("INSERT INTO destino_webpush (destino_id, usuario_id) VALUES (?, ?)", [$id, $uid]);
+                sql("INSERT INTO destino_email (destino_id, servidor_id) VALUES (?, ?)", [$id, $servidor]);
+            }
+            if ($campos !== null || $mexeu) {
+                sql("DELETE FROM destino_campo WHERE destino_id = ?", [$id]);
+                destino_campos_gravar($id, $base);
+            }
+            if ($pessoas !== null) {
+                sql("DELETE FROM destino_pessoa WHERE destino_id = ?", [$id]);
+                foreach ($pessoas as $p_id) {
+                    sql("INSERT INTO destino_pessoa (destino_id, usuario_id) VALUES (?, ?)", [$id, $p_id]);
+                }
+            }
+            // os tipos de arquivo de antes: a regra do padrão de cada família (sem regras ainda, as quatro de fábrica primeiro)
+            if ($tipo === "webhook" && (array_key_exists("tipo_envia", $d) || array_key_exists("tipo_valor", $d))) {
+                if ((int)valor("SELECT COUNT(*) FROM destino_arquivo_regra WHERE destino_id = ?", [$id]) === 0) {
+                    $ordem = 0;
+                    foreach (DESTINO_FAMILIAS as [$padrao, $de_fabrica]) {
+                        sql("INSERT INTO destino_arquivo_regra (destino_id, ordem, padrao, envia, valor) VALUES (?, ?, ?, 1, ?)", [$id, $ordem += 10, $padrao, $de_fabrica]);
+                    }
+                }
+                foreach (DESTINO_FAMILIAS as $fam => [$padrao, $de_fabrica]) {
+                    if (array_key_exists($fam, (array)($d["tipo_envia"] ?? []))) {
+                        sql("UPDATE destino_arquivo_regra SET envia = ? WHERE destino_id = ? AND padrao = ?", [(string)$d["tipo_envia"][$fam] === "1" ? 1 : 0, $id, $padrao]);
+                    }
+                    if (array_key_exists($fam, (array)($d["tipo_valor"] ?? []))) {
+                        sql("UPDATE destino_arquivo_regra SET valor = ? WHERE destino_id = ? AND padrao = ?", [trim((string)$d["tipo_valor"][$fam]) !== "" ? trim((string)$d["tipo_valor"][$fam]) : $de_fabrica, $id, $padrao]);
+                    }
+                }
             }
             recebe_gravar("destino", $id, $d);
             destinos(true);
             $msg = $atual ? t("Destino {1} salvo.", [1 => $nome]) : t("Destino {1} criado.", [1 => $nome]);
         }
+    } elseif (in_array($acao, ["campo_salvar", "campo_excluir", "campo_mover"], true) && $atual) {
+        // um campo do destino (o cadastro dos campos, na tela Destinos)
+        $campo_id = (int)($d["campo_id"] ?? 0);
+        $antes = null;
+        foreach ($atual["campos"] as $c) {
+            if ($c["id"] === $campo_id) {
+                $antes = $c;
+            }
+        }
+        if ($campo_id > 0 && $antes === null) {
+            $erros[] = t("Campo não encontrado neste destino.");
+        } elseif ($acao === "campo_salvar") {
+            [$pronto, $erros] = destino_campo_conferir(envio_transporte($atual), (string)($atual["webhook"]["formato"] ?? ""), $d, $antes);
+            if (count($erros) === 0) {
+                $segredo = $pronto["tipo"] === "segredo";
+                // o segredo com o valor vazio mantém o guardado
+                $cifrado = $segredo ? ($pronto["valor"] !== "" ? segredo_cifrar($pronto["valor"]) : ($antes !== null && $antes["tipo"] === "segredo" ? $antes["valor_cifrado"] : null)) : null;
+                if ($antes !== null) {
+                    sql("UPDATE destino_campo SET nome = ?, lugar = ?, tipo = ?, valor = ?, valor_cifrado = ?, quando = ?, limite = ?, excedente = ? WHERE id = ? AND destino_id = ?",
+                        [$pronto["nome"], $pronto["lugar"], $pronto["tipo"], $segredo ? null : $pronto["valor"], $cifrado, $pronto["quando"], $pronto["limite"], $pronto["excedente"], $campo_id, $id]);
+                } else {
+                    destino_campos_gravar($id, [$pronto + ["cifrado" => $cifrado]]);
+                    $campo_id = (int)valor("SELECT MAX(id) FROM destino_campo WHERE destino_id = ?", [$id]);
+                }
+                $msg = $antes !== null ? t("Campo {1} salvo.", [1 => $pronto["nome"]]) : t("Campo {1} criado.", [1 => $pronto["nome"]]);
+            }
+        } elseif ($antes === null) {
+            $erros[] = t("Campo não encontrado neste destino.");
+        } elseif ($acao === "campo_excluir") {
+            sql("DELETE FROM destino_campo WHERE id = ? AND destino_id = ?", [$campo_id, $id]);
+            $msg = t("Campo {1} excluído.", [1 => $antes["nome"]]);
+        } else {
+            // sobe ou desce uma posição: troca a ordem com o vizinho
+            $para = (string)($d["para"] ?? "");
+            $ids = array_column($atual["campos"], "id");
+            $i = array_search($campo_id, $ids, true);
+            $j = $para === "cima" ? $i - 1 : $i + 1;
+            if ($para !== "cima" && $para !== "baixo") {
+                $erros[] = t("para: cima ou baixo.");
+            } elseif (isset($ids[$j])) {
+                [$ids[$i], $ids[$j]] = [$ids[$j], $ids[$i]];
+                foreach ($ids as $n => $cid) {
+                    sql("UPDATE destino_campo SET ordem = ? WHERE id = ? AND destino_id = ?", [($n + 1) * 10, $cid, $id]);
+                }
+                $msg = t("Campo {1} movido.", [1 => $antes["nome"]]);
+            }
+        }
+        destinos(true);
+        $extra["campo_id"] = $campo_id;
+    } elseif (in_array($acao, ["regra_salvar", "regra_excluir"], true) && $atual) {
+        // uma regra do arquivo: se o arquivo de um tipo vai e o que o {arquivo_tipo} vira
+        $regra_id = (int)($d["regra_id"] ?? 0);
+        $antes = null;
+        foreach ($atual["regras"] as $r) {
+            if ($r["id"] === $regra_id) {
+                $antes = $r;
+            }
+        }
+        if (($regra_id > 0 || $acao === "regra_excluir") && $antes === null) {
+            $erros[] = t("Regra não encontrada neste destino.");
+        } elseif ($acao === "regra_excluir") {
+            sql("DELETE FROM destino_arquivo_regra WHERE id = ? AND destino_id = ?", [$regra_id, $id]);
+            $msg = t("Regra de {1} excluída.", [1 => $antes["padrao"]]);
+        } else {
+            $padrao = strtolower(trim((string)($d["padrao"] ?? ($antes["padrao"] ?? ""))));
+            $envia = (string)($d["envia"] ?? ($antes !== null ? ($antes["envia"] ? "1" : "0") : "1"));
+            $valor = trim((string)($d["valor"] ?? ($antes["valor"] ?? "")));
+            if (preg_match('#^(\*|[a-z0-9.+-]+/(\*|[a-z0-9.+-]+))$#', $padrao) !== 1 || strlen($padrao) > 80) {
+                $erros[] = t("O tipo do arquivo: um tipo (como application/pdf), uma família (como image/*) ou * (qualquer um).");
+            } elseif ($envia !== "0" && $envia !== "1") {
+                $erros[] = t("envia: 1 (vai) ou 0 (não vai).");
+            } elseif (mb_strlen($valor, "UTF-8") > 80 || preg_match('/[\x00-\x1f]/', $valor) === 1) {
+                $erros[] = t("O valor do {arquivo_tipo} vai até 80 caracteres, numa linha só.");
+            } elseif (count(array_filter($atual["regras"], function ($r) use ($padrao, $regra_id) { return $r["padrao"] === $padrao && $r["id"] !== $regra_id; })) > 0) {
+                $erros[] = t("Este destino já tem uma regra para {1}.", [1 => $padrao]);
+            } elseif ($antes !== null) {
+                sql("UPDATE destino_arquivo_regra SET padrao = ?, envia = ?, valor = ? WHERE id = ? AND destino_id = ?", [$padrao, (int)$envia, $valor !== "" ? $valor : null, $regra_id, $id]);
+                $msg = t("Regra de {1} salva.", [1 => $padrao]);
+            } else {
+                sql("INSERT INTO destino_arquivo_regra (destino_id, ordem, padrao, envia, valor) VALUES (?, ?, ?, ?, ?)",
+                    [$id, (int)valor("SELECT COALESCE(MAX(ordem), 0) FROM destino_arquivo_regra WHERE destino_id = ?", [$id]) + 10, $padrao, (int)$envia, $valor !== "" ? $valor : null]);
+                $regra_id = ultimo_id();
+                $msg = t("Regra de {1} criada.", [1 => $padrao]);
+            }
+        }
+        destinos(true);
+        $extra["regra_id"] = $regra_id;
     } elseif ($acao === "excluir" && $atual) {
         sql("DELETE FROM destino WHERE id = ?", [$id]);
         destinos(true);
@@ -5867,7 +6085,7 @@ function op_destinos($acao, $d)
             $msg = $foto === null ? t("{1}: a foto segue a opção do serviço.", [1 => $atual["nome"]])
                 : ($foto === 1 ? t("{1}: a foto do relógio vai junto.", [1 => $atual["nome"]]) : t("{1}: a foto do relógio não vai.", [1 => $atual["nome"]]));
         }
-    } elseif (in_array($acao, ["marcar", "foto", "excluir", "testar"], true) && !$atual) {
+    } elseif (in_array($acao, ["marcar", "foto", "excluir", "testar", "campo_salvar", "campo_excluir", "campo_mover", "regra_salvar", "regra_excluir"], true) && !$atual) {
         $erros[] = t("Destino não encontrado.");
     } elseif ($acao === "testar" && $atual) {
         $hoje = hoje_da_colecao();
@@ -5890,9 +6108,9 @@ function op_destinos($acao, $d)
             }
         }
     } else {
-        $erros[] = t("Ação desconhecida: use salvar, excluir, testar, marcar ou foto.");
+        $erros[] = t("Ação desconhecida: use salvar, excluir, testar, marcar, foto, campo_salvar, campo_excluir, campo_mover, regra_salvar ou regra_excluir.");
     }
-    return resultado($erros, $msg, ["id" => $id]);
+    return resultado($erros, $msg, ["id" => $id] + $extra);
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

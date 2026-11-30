@@ -37,7 +37,6 @@ CREATE TABLE usuario (
     papel          ENUM('master','comum') NOT NULL DEFAULT 'comum',
     idioma         VARCHAR(10) NULL,                    -- vazio: o da coleção
     fuso           VARCHAR(60) NULL,                    -- o fuso horário da pessoa ("America/Sao_Paulo"); vazio: o da coleção, senão o do sistema
-    telegram       VARCHAR(64) NULL,                    -- o Telegram da pessoa (@usuario ou o número): a âncora {telegram} dos webhooks
     nivel          VARCHAR(10) NOT NULL DEFAULT 'avancado', -- o modo da interface: basico (o dia a dia) ou avancado (também as fórmulas, os roteiros...)
     expira_em      DATETIME NULL,
     bloqueado      TINYINT NOT NULL DEFAULT 0,
@@ -202,6 +201,27 @@ CREATE TABLE email_servidor (
     CONSTRAINT ck_email_servidor_seguranca CHECK (seguranca IN ('tls', 'ssl', 'nada')),
     CONSTRAINT ck_email_servidor_porta CHECK (porta BETWEEN 1 AND 65535),
     CONSTRAINT ck_email_servidor_remetente CHECK (remetente LIKE '%_@_%')
+) ENGINE=InnoDB;
+
+-- os contatos das pessoas (v73), um cadastro do sistema (o master): cada tipo (Telegram, WhatsApp...) tem um identificador,
+-- que vira a âncora {identificador} dos campos de um destino, com o valor de cada pessoa (usuario_contato, em Minha conta)
+CREATE TABLE contato_tipo (
+    id             INT AUTO_INCREMENT PRIMARY KEY,
+    identificador  VARCHAR(40) NOT NULL UNIQUE,
+    nome           VARCHAR(80) NOT NULL,
+    ordem          INT NOT NULL DEFAULT 0,
+    CONSTRAINT ck_contato_tipo_identificador CHECK (TRIM(identificador) <> ''),
+    CONSTRAINT ck_contato_tipo_nome CHECK (TRIM(nome) <> '')
+) ENGINE=InnoDB;
+
+CREATE TABLE usuario_contato (
+    usuario_id       INT NOT NULL,
+    contato_tipo_id  INT NOT NULL,
+    valor            VARCHAR(200) NOT NULL,
+    PRIMARY KEY (usuario_id, contato_tipo_id),
+    FOREIGN KEY (usuario_id) REFERENCES usuario(id) ON DELETE CASCADE,
+    FOREIGN KEY (contato_tipo_id) REFERENCES contato_tipo(id) ON DELETE CASCADE,
+    CONSTRAINT ck_usuario_contato_valor CHECK (TRIM(valor) <> '')
 ) ENGINE=InnoDB;
 
 -- os aparelhos (navegadores) de um usuário inscritos no Web Push
@@ -1341,7 +1361,8 @@ CREATE TABLE evento_disparo (
 ) ENGINE=InnoDB;
 
 -- os destinos dos alertas da coleção: um webhook HTTP, um e-mail, o Web Push ou o Telegram, cada um com o seu modelo de mensagem (os
--- marcadores {relogio}, {acao}, {motivo}...) e, se quiser, um idioma próprio (vazio: o da coleção)
+-- marcadores {relogio}, {acao}, {motivo}...) e, se quiser, um idioma próprio (vazio: o da coleção). O que cada envio leva é
+-- cadastro (destino_campo, o motor de envio): o tipo só diz como sai (webhook e telegram: um pedido HTTP; email: SMTP; webpush)
 CREATE TABLE destino (
     id          INT AUTO_INCREMENT PRIMARY KEY,
     colecao_id  INT NOT NULL,
@@ -1360,8 +1381,8 @@ CREATE TABLE destino (
     CONSTRAINT ck_destino_foto CHECK (foto IS NULL OR foto IN (0, 1))
 ) ENGINE=InnoDB;
 
--- para quem vai um webhook (as pessoas que veem a coleção): um pedido para cada uma, com o Telegram dela na âncora {telegram};
--- sem ninguém, um pedido só, com o do dono da coleção (v72)
+-- para quem vai um destino (as pessoas que veem a coleção): um envio para cada uma, com as âncoras dela ({login}, {email} e
+-- os contatos: {telegram}...); sem ninguém, um envio só, com as do dono da coleção (v72; em todo destino desde a v73)
 CREATE TABLE destino_pessoa (
     destino_id  INT NOT NULL,
     usuario_id  INT NOT NULL,
@@ -1370,80 +1391,65 @@ CREATE TABLE destino_pessoa (
     FOREIGN KEY (usuario_id) REFERENCES usuario(id) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
--- o webhook: o método, o endereço e como a mensagem vai (na URL, como formulário, como JSON ou como formulário com arquivo)
+-- o pedido HTTP de um destino webhook ou telegram: o método, o endereço (com as âncoras) e como os campos do corpo vão (na
+-- URL, como formulário, como JSON ou como formulário com arquivo)
 CREATE TABLE destino_webhook (
     destino_id  INT PRIMARY KEY,
     metodo      ENUM('GET','POST','PUT') NOT NULL DEFAULT 'GET',
     url         VARCHAR(1000) NOT NULL,
     formato     ENUM('query','form','json','multipart') NOT NULL DEFAULT 'query',
     corpo_json  TEXT NULL,                          -- só no json: o modelo do corpo (vazio: os campos viram o objeto)
-    arquivo_campo  VARCHAR(80) NULL,                -- só no multipart: o campo em que a foto do relógio vai (vazio: nenhum)
-    arquivo_max_kb INT NOT NULL DEFAULT 0,          -- o maior arquivo que a ponte aceita, em KB (0: sem limite)
     FOREIGN KEY (destino_id) REFERENCES destino(id) ON DELETE CASCADE,
     CONSTRAINT ck_destino_webhook_url CHECK (url LIKE 'http%'),
     CONSTRAINT ck_destino_webhook_get CHECK (metodo <> 'GET' OR formato = 'query')
 ) ENGINE=InnoDB;
 
--- os campos que o webhook manda (cada valor é um modelo, com os marcadores e {titulo}, {mensagem} e {imagem}); quando:
--- sempre, com_arquivo (só quando a foto vai como arquivo) ou sem_arquivo (só quando não vai)
-CREATE TABLE destino_webhook_campo (
-    destino_id  INT NOT NULL,
-    nome        VARCHAR(80) NOT NULL,
-    valor       TEXT NOT NULL,
-    ordem       INT NOT NULL DEFAULT 0,
-    quando      ENUM('sempre','com_arquivo','sem_arquivo') NOT NULL DEFAULT 'sempre',
-    PRIMARY KEY (destino_id, nome),
-    FOREIGN KEY (destino_id) REFERENCES destino_webhook(destino_id) ON DELETE CASCADE,
-    CONSTRAINT ck_destino_webhook_campo_nome CHECK (TRIM(nome) <> '')
-) ENGINE=InnoDB;
-
--- os cabeçalhos HTTP do webhook (o valor cifrado: pode ser um token)
-CREATE TABLE destino_webhook_cabecalho (
+-- os campos de um destino (o motor de envio, v73): tudo o que um envio leva é uma linha daqui, em ordem. lugar: onde o campo
+-- vai (no pedido HTTP: corpo, endereco (a query da URL), cabecalho; no e-mail: para, cc, cco, responder, assunto, corpo,
+-- anexo; no Web Push: titulo, texto, imagem, link; em todos: variavel, que não é enviado e vira a âncora {nome} dos outros
+-- campos e do endereço). tipo: texto, numero, sim_nao e json (no corpo JSON saem com o tipo), arquivo (o valor diz qual: foto,
+-- a foto do relógio) e segredo (o valor fica cifrado em valor_cifrado e nunca volta). valor: o modelo, com as âncoras. quando:
+-- sempre, com_arquivo (só no envio que leva arquivo) ou sem_arquivo. limite: 0 sem limite; no texto, o máximo de caracteres; no
+-- arquivo, o máximo em KB (maior, o envio vai sem ele). excedente: o texto que passa do limite é cortado (cortar) ou continua
+-- em outro envio, sem o arquivo (continuar)
+CREATE TABLE destino_campo (
+    id             INT AUTO_INCREMENT PRIMARY KEY,
     destino_id     INT NOT NULL,
+    ordem          INT NOT NULL DEFAULT 0,
     nome           VARCHAR(80) NOT NULL,
-    valor_cifrado  TEXT NOT NULL,
-    PRIMARY KEY (destino_id, nome),
-    FOREIGN KEY (destino_id) REFERENCES destino_webhook(destino_id) ON DELETE CASCADE,
-    CONSTRAINT ck_destino_webhook_cabecalho_nome CHECK (TRIM(nome) <> '')
+    lugar          ENUM('corpo','endereco','cabecalho','variavel','para','cc','cco','responder','assunto','anexo','titulo','texto','imagem','link') NOT NULL,
+    tipo           ENUM('texto','numero','sim_nao','json','arquivo','segredo') NOT NULL DEFAULT 'texto',
+    valor          TEXT NULL,
+    valor_cifrado  TEXT NULL,
+    quando         ENUM('sempre','com_arquivo','sem_arquivo') NOT NULL DEFAULT 'sempre',
+    limite         INT NOT NULL DEFAULT 0,
+    excedente      ENUM('cortar','continuar') NOT NULL DEFAULT 'cortar',
+    FOREIGN KEY (destino_id) REFERENCES destino(id) ON DELETE CASCADE,
+    CONSTRAINT ck_destino_campo_nome CHECK (TRIM(nome) <> ''),
+    CONSTRAINT ck_destino_campo_limite CHECK (limite >= 0)
 ) ENGINE=InnoDB;
 
--- os tipos de arquivo de um webhook (v72): para cada família (imagem, documento, video, audio), se vai como arquivo e o valor
--- da âncora {arquivo_tipo} (o que a ponte espera: foto, documento, video, audio...). Sem a linha: vai, com o valor de fábrica
-CREATE TABLE destino_webhook_tipo (
+-- as regras do arquivo de um destino (v73), em ordem; vale a primeira em que o tipo do arquivo (MIME) casa com o padrão
+-- (image/*, application/pdf, *): envia (se o arquivo vai) e valor (o que a âncora {arquivo_tipo} vira: foto, documento...).
+-- Sem regra que case: o arquivo vai, e o {arquivo_tipo} fica vazio
+CREATE TABLE destino_arquivo_regra (
+    id          INT AUTO_INCREMENT PRIMARY KEY,
     destino_id  INT NOT NULL,
-    familia     ENUM('imagem','documento','video','audio') NOT NULL,
+    ordem       INT NOT NULL DEFAULT 0,
+    padrao      VARCHAR(80) NOT NULL,
     envia       TINYINT NOT NULL DEFAULT 1,
-    valor       VARCHAR(80) NOT NULL,
-    PRIMARY KEY (destino_id, familia),
-    FOREIGN KEY (destino_id) REFERENCES destino_webhook(destino_id) ON DELETE CASCADE,
-    CONSTRAINT ck_destino_webhook_tipo_envia CHECK (envia IN (0, 1))
+    valor       VARCHAR(80) NULL,
+    FOREIGN KEY (destino_id) REFERENCES destino(id) ON DELETE CASCADE,
+    CONSTRAINT ck_destino_arquivo_regra_padrao CHECK (TRIM(padrao) <> ''),
+    CONSTRAINT ck_destino_arquivo_regra_envia CHECK (envia IN (0, 1))
 ) ENGINE=InnoDB;
 
--- o e-mail: para quem (um ou mais endereços, separados por vírgula) e por qual servidor sai (vazio: o padrão do dono da coleção)
+-- o e-mail: por qual servidor sai (vazio: o padrão do dono da coleção); para quem, o assunto e o resto são campos (destino_campo)
 CREATE TABLE destino_email (
     destino_id  INT PRIMARY KEY,
-    para        VARCHAR(500) NOT NULL,
     servidor_id INT NULL,
     FOREIGN KEY (destino_id) REFERENCES destino(id) ON DELETE CASCADE,
-    FOREIGN KEY (servidor_id) REFERENCES email_servidor(id) ON DELETE SET NULL,
-    CONSTRAINT ck_destino_email_para CHECK (para LIKE '%_@_%')
-) ENGINE=InnoDB;
-
--- o Web Push: os aparelhos inscritos de um usuário (a mensagem sai no idioma dele)
-CREATE TABLE destino_webpush (
-    destino_id  INT PRIMARY KEY,
-    usuario_id  INT NOT NULL,
-    FOREIGN KEY (destino_id) REFERENCES destino(id) ON DELETE CASCADE,
-    FOREIGN KEY (usuario_id) REFERENCES usuario(id) ON DELETE CASCADE
-) ENGINE=InnoDB;
-
--- o Telegram: o bot (o token, cifrado) e o chat (o número do chat, do grupo ou o @canal)
-CREATE TABLE destino_telegram (
-    destino_id     INT PRIMARY KEY,
-    chat_id        VARCHAR(64) NOT NULL,
-    token_cifrado  TEXT NOT NULL,
-    FOREIGN KEY (destino_id) REFERENCES destino(id) ON DELETE CASCADE,
-    CONSTRAINT ck_destino_telegram_chat CHECK (TRIM(chat_id) <> '')
+    FOREIGN KEY (servidor_id) REFERENCES email_servidor(id) ON DELETE SET NULL
 ) ENGINE=InnoDB;
 
 -- o que vai por um destino: o relógio do dia (dia), a véspera (vespera) e cada aviso (pelo identificador, que vale para

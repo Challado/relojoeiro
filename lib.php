@@ -1326,9 +1326,10 @@ $MIGRACOES = [
     "v67" => ["migracao_v67.sql", tk("o rodízio ligado e o passar o relógio de ontem sem uso para hoje entram nas opções em três níveis, como as outras, e vão para a página Rodízio › Ajustes do rodízio (as abas Esta coleção, Minhas coleções e Sistema): o padrão do sistema sai dos parâmetros de operação, a preferência do dono sai das colunas do usuário (que saem do banco), e a retomada do rodízio fica em cada coleção"), "sistema.chave=migracao_v67", "migracao_v67_dados"],
     "v68" => ["migracao_v68.sql", tk("a próxima vistoria numa coluna própria da tabela dos relógios (Próxima vistoria, logo depois da Encostado, em Cadastros › Colunas): a vistoria sai da Próxima manutenção, do Em e do O que fazer, onde cobria a manutenção de verdade; a coluna aparece ou não como as outras (a lista Colunas da página Hoje), e some com a vistoria desligada"), "sistema.chave=migracao_v68", "migracao_v68_dados"],
     "v69" => ["migracao_v69.sql", tk("o reparo da v67 que se deu por aplicada antes de terminar (a versão antiga dela gravava a marca com colunas antigas do usuário ainda no banco): tira as regras e as colunas que sobraram (rodizio_ativo, rodizio_retomado_em e recupera_ontem), sem mexer nas preferências nem nas retomadas já migradas, e só se dá por feita com a estrutura conferida; num banco sem essas colunas ela nem aparece"), "php=migracao_v69_feita", "migracao_v69_dados"],
-    "v70" => ["migracao_v70.sql", tk("o destino Telegram (o bot e o chat, com o token guardado cifrado), que manda o texto pelo bot e, com a foto ligada, a foto do relógio junto, com o texto na legenda; e a foto do relógio nas mensagens, ligada ou não para cada serviço (Telegram, e-mail, notificação do Web Push e webhook), em três níveis (padrão do sistema, preferência do usuário e escolha da coleção), de fábrica desligada"), "destino_telegram"],
-    "v71" => ["migracao_v71.sql", tk("o webhook com arquivo: o formato multipart (formulário com arquivo, no POST e no PUT), o campo em que a foto do relógio vai e o tamanho máximo dela, e em cada campo quando ele vai (sempre, só com o arquivo ou só sem ele); a ponte que aceita anexo, como o intermediário do Telegram, recebe a foto, não só o link"), "destino_webhook_campo.quando"],
+    "v70" => ["migracao_v70.sql", tk("o destino Telegram (o bot e o chat, com o token guardado cifrado), que manda o texto pelo bot e, com a foto ligada, a foto do relógio junto, com o texto na legenda; e a foto do relógio nas mensagens, ligada ou não para cada serviço (Telegram, e-mail, notificação do Web Push e webhook), em três níveis (padrão do sistema, preferência do usuário e escolha da coleção), de fábrica desligada"), "destino_telegram|destino_campo"],
+    "v71" => ["migracao_v71.sql", tk("o webhook com arquivo: o formato multipart (formulário com arquivo, no POST e no PUT), o campo em que a foto do relógio vai e o tamanho máximo dela, e em cada campo quando ele vai (sempre, só com o arquivo ou só sem ele); a ponte que aceita anexo, como o intermediário do Telegram, recebe a foto, não só o link"), "destino_webhook_campo.quando|destino_campo"],
     "v72" => ["migracao_v72.sql", tk("Avisos › Para onde vão: vários servidores de e-mail por pessoa (um padrão; cada destino de e-mail escolhe por qual sai; o servidor próprio de antes vira o primeiro), os tipos de arquivo de cada webhook (se vai e o valor da âncora {arquivo_tipo}), a foto do relógio por destino (segue o serviço, sim ou não) e, no webhook, para quem vai, com o Telegram de cada pessoa (Minha conta) na âncora {telegram}"), "sistema.chave=migracao_v72", "migracao_v72_dados"],
+    "v73" => ["migracao_v73.sql", tk("o motor de envio: tudo o que um destino manda vira campo cadastrado (o nome, onde vai, o tipo, o valor, quando vai e o limite, com o que fazer com o que passa dele), igual para o webhook, o e-mail (Para, CC, CCO, Responder a, Assunto, Corpo, Anexo), o Telegram (que deixa de ter código próprio: é um pedido HTTP com os campos dele) e o Web Push; Para quem em todo destino; as regras do arquivo; e os contatos das pessoas (Telegram, WhatsApp...) como cadastro, cada um uma âncora"), "sistema.chave=migracao_v73", "migracao_v73_dados"],
 ];
 
 // O menos usado nas árvores que já existiam: as fórmulas dias_de_uso e menos_usado (as do modelo.json, no idioma da árvore) e o
@@ -1449,14 +1450,9 @@ function migracao_v72_dados($nova = false)
                 banco_script("ALTER TABLE destino ADD COLUMN foto TINYINT NULL;\nALTER TABLE destino ADD CONSTRAINT ck_destino_foto CHECK (foto IS NULL OR foto IN (0, 1));");
                 $estrutura();
             }
-            foreach (["destino_webhook_tipo", "destino_pessoa"] as $tabela) {
-                if (!banco_tem_tabela($tabela)) {
-                    banco_script(schema_tabela($tabela));
-                    $estrutura();
-                }
-            }
-            if (!banco_tem_coluna("usuario", "telegram")) {
-                banco_script("ALTER TABLE usuario ADD COLUMN telegram VARCHAR(64) NULL;");
+            // (os tipos de arquivo do webhook e o Telegram da pessoa, que eram daqui, a v73 trocou pelas regras do arquivo e pelos contatos)
+            if (!banco_tem_tabela("destino_pessoa")) {
+                banco_script(schema_tabela("destino_pessoa"));
                 $estrutura();
             }
             // o servidor próprio de antes (um por pessoa) vira o primeiro dela, o padrão; depois a tabela antiga sai
@@ -1473,6 +1469,132 @@ function migracao_v72_dados($nova = false)
         });
     }
     sis_set("migracao_v72", "1");
+}
+
+// O passo em PHP da v73 (o motor de envio), cada etapa só se ainda falta (parada no meio, roda de novo): as tabelas novas
+// (os campos, as regras do arquivo, os contatos); cada destino sem campos ganha os dele a partir do que tinha (os campos, o
+// arquivo e os cabeçalhos do webhook; o Para do e-mail; o chat e o token do Telegram, que vira um pedido HTTP; o usuário do
+// Web Push, que vira o Para quem); o Telegram de cada pessoa vira o contato dela; e só então saem as tabelas e as colunas
+// de antes. Numa instalação nova o schema.sql já é o de agora: ficam o contato do cadastro inicial e a marca
+function migracao_v73_dados($nova = false)
+{
+    sem_escopo(function () use ($nova) {
+        $estrutura = function () { $GLOBALS["BANCO_ESTRUTURA"] = ($GLOBALS["BANCO_ESTRUTURA"] ?? 0) + 1; };
+        if (!$nova) {
+            $estrutura();
+            foreach (["destino_campo", "destino_arquivo_regra", "contato_tipo", "usuario_contato"] as $tabela) {
+                if (!banco_tem_tabela($tabela)) {
+                    banco_script(schema_tabela($tabela));
+                    $estrutura();
+                }
+            }
+        }
+        // os contatos do cadastro inicial (modelo.json: o Telegram)
+        foreach (modelo_ler()["contatos"] ?? [] as $i => $c) {
+            if (valor("SELECT id FROM contato_tipo WHERE identificador = ?", [$c["identificador"]]) === null) {
+                sql("INSERT INTO contato_tipo (identificador, nome, ordem) VALUES (?, ?, ?)", [$c["identificador"], $c["nome"], ($i + 1) * 10]);
+            }
+        }
+        if ($nova) {
+            return;
+        }
+        $tem = function ($tabela, $coluna = null) { return $coluna === null ? banco_tem_tabela($tabela) : (banco_tem_tabela($tabela) && banco_tem_coluna($tabela, $coluna)); };
+        // o texto que continuava em partes (até 3.000 caracteres por pedido) agora é o limite do campo
+        $com_limite = function ($c) { return strpos((string)$c["valor"], "{mensagem}") !== false ? $c + ["limite" => 3000, "excedente" => "continuar"] : $c; };
+        foreach (linhas("SELECT id, tipo FROM destino ORDER BY id") as $d) {
+            $id = (int)$d["id"];
+            $tipo = rtrim((string)$d["tipo"]);
+            if ((int)valor("SELECT COUNT(*) FROM destino_campo WHERE destino_id = ?", [$id]) > 0) {
+                continue;
+            }
+            $campos = [];
+            if ($tipo === "webhook") {
+                $w = linha("SELECT * FROM destino_webhook WHERE destino_id = ?", [$id]);
+                if ($tem("destino_webhook_campo")) {
+                    foreach (linhas("SELECT * FROM destino_webhook_campo WHERE destino_id = ? ORDER BY ordem, nome", [$id]) as $c) {
+                        $campos[] = $com_limite(["nome" => $c["nome"], "lugar" => "corpo", "valor" => (string)$c["valor"], "quando" => rtrim((string)($c["quando"] ?? "sempre"))]);
+                    }
+                }
+                $arquivo = trim((string)($w["arquivo_campo"] ?? ""));
+                if ($arquivo !== "") {
+                    $campos[] = ["nome" => $arquivo, "lugar" => "corpo", "tipo" => "arquivo", "valor" => "foto", "limite" => (int)($w["arquivo_max_kb"] ?? 0)];
+                }
+                if ($tem("destino_webhook_cabecalho")) {
+                    foreach (linhas("SELECT * FROM destino_webhook_cabecalho WHERE destino_id = ? ORDER BY nome", [$id]) as $c) {
+                        $campos[] = ["nome" => $c["nome"], "lugar" => "cabecalho", "tipo" => "segredo", "cifrado" => $c["valor_cifrado"]];
+                    }
+                }
+                // o corpo JSON próprio com a {mensagem}: a variável texto leva o limite, e o corpo passa a usar {texto}
+                if ($w && strpos((string)($w["corpo_json"] ?? ""), "{mensagem}") !== false) {
+                    $campos[] = ["nome" => "texto", "lugar" => "variavel", "valor" => "{mensagem}", "limite" => 3000, "excedente" => "continuar"];
+                    sql("UPDATE destino_webhook SET corpo_json = ? WHERE destino_id = ?", [str_replace("{mensagem}", "{texto}", (string)$w["corpo_json"]), $id]);
+                }
+                // os tipos de arquivo (por família) viram as regras do arquivo, com o valor de cada uma (sem linha: o de fábrica)
+                if ($arquivo !== "" || $tem("destino_webhook_tipo") && (int)valor("SELECT COUNT(*) FROM destino_webhook_tipo WHERE destino_id = ?", [$id]) > 0) {
+                    $antes = [];
+                    foreach ($tem("destino_webhook_tipo") ? linhas("SELECT * FROM destino_webhook_tipo WHERE destino_id = ?", [$id]) : [] as $x) {
+                        $antes[rtrim((string)$x["familia"])] = $x;
+                    }
+                    $ordem = 0;
+                    foreach (["imagem" => ["image/*", "foto"], "video" => ["video/*", "video"], "audio" => ["audio/*", "audio"], "documento" => ["*", "documento"]] as $familia => [$padrao, $fabrica]) {
+                        $x = $antes[$familia] ?? null;
+                        sql("INSERT INTO destino_arquivo_regra (destino_id, ordem, padrao, envia, valor) VALUES (?, ?, ?, ?, ?)",
+                            [$id, $ordem += 10, $padrao, $x === null ? 1 : (int)$x["envia"], $x !== null && trim((string)$x["valor"]) !== "" ? (string)$x["valor"] : $fabrica]);
+                    }
+                }
+            } elseif ($tipo === "email") {
+                $para = $tem("destino_email", "para") ? (string)valor("SELECT para FROM destino_email WHERE destino_id = ?", [$id]) : "";
+                foreach (envio_modelo("email")["campos"] as $c) {
+                    $campos[] = $c["lugar"] === "para" ? ["valor" => $para] + $c : $c;
+                }
+            } elseif ($tipo === "telegram") {
+                $t = $tem("destino_telegram") ? linha("SELECT chat_id, token_cifrado FROM destino_telegram WHERE destino_id = ?", [$id]) : null;
+                $m = envio_modelo("telegram");
+                if (linha("SELECT destino_id FROM destino_webhook WHERE destino_id = ?", [$id]) === null) {
+                    sql("INSERT INTO destino_webhook (destino_id, metodo, url, formato, corpo_json) VALUES (?, ?, ?, ?, NULL)", [$id, $m["metodo"], $m["url"], $m["formato"]]);
+                }
+                foreach ($m["campos"] as $c) {
+                    $campos[] = $c["nome"] === "chat_id" ? ["valor" => (string)($t["chat_id"] ?? "")] + $c : ($c["nome"] === "token" ? $c + ["cifrado" => $t["token_cifrado"] ?? null] : $c);
+                }
+            } else {
+                $u = $tem("destino_webpush") ? valor("SELECT usuario_id FROM destino_webpush WHERE destino_id = ?", [$id]) : null;
+                if ($u !== null && valor("SELECT usuario_id FROM destino_pessoa WHERE destino_id = ? AND usuario_id = ?", [$id, (int)$u]) === null) {
+                    sql("INSERT INTO destino_pessoa (destino_id, usuario_id) VALUES (?, ?)", [$id, (int)$u]);
+                }
+                $campos = envio_modelo("webpush")["campos"];
+            }
+            destino_campos_gravar($id, $campos);
+        }
+        // o Telegram de cada pessoa (Minha conta) vira o contato dela
+        if ($tem("usuario", "telegram")) {
+            $ct = (int)valor("SELECT id FROM contato_tipo WHERE identificador = 'telegram'");
+            foreach (linhas("SELECT id, telegram FROM usuario WHERE telegram IS NOT NULL AND telegram <> ''") as $u) {
+                if ($ct > 0 && valor("SELECT usuario_id FROM usuario_contato WHERE usuario_id = ? AND contato_tipo_id = ?", [(int)$u["id"], $ct]) === null) {
+                    sql("INSERT INTO usuario_contato (usuario_id, contato_tipo_id, valor) VALUES (?, ?, ?)", [(int)$u["id"], $ct, (string)$u["telegram"]]);
+                }
+            }
+            banco_script("ALTER TABLE usuario DROP COLUMN telegram;");
+            $estrutura();
+        }
+        // o que era de antes sai: as tabelas e as colunas que os campos substituem
+        foreach (["destino_webhook_campo", "destino_webhook_cabecalho", "destino_webhook_tipo", "destino_telegram", "destino_webpush"] as $tabela) {
+            if (banco_tem_tabela($tabela)) {
+                banco_script("DROP TABLE " . $tabela . ";");
+                $estrutura();
+            }
+        }
+        foreach (["arquivo_campo", "arquivo_max_kb"] as $coluna) {
+            if ($tem("destino_webhook", $coluna)) {
+                banco_script("ALTER TABLE destino_webhook DROP COLUMN " . $coluna . ";");
+                $estrutura();
+            }
+        }
+        if ($tem("destino_email", "para")) {
+            banco_script("ALTER TABLE destino_email DROP CONSTRAINT ck_destino_email_para;\nALTER TABLE destino_email DROP COLUMN para;");
+            $estrutura();
+        }
+    });
+    sis_set("migracao_v73", "1");
 }
 
 // O passo em PHP da v68: em cada árvore, a coluna do sistema Próxima vistoria (modelo.json), logo depois da Encostado (no fim,
@@ -6046,6 +6168,8 @@ function listas_fixas()
         "destino_metodo" => ["GET" => fixo("GET"), "POST" => fixo("POST"), "PUT" => fixo("PUT")],
         "destino_formato" => ["query" => t("na URL (query)"), "form" => t("como formulário"), "json" => t("como JSON"), "multipart" => t("como formulário com arquivo (multipart)")],
         "destino_campo_quando" => ["sempre" => t("sempre"), "com_arquivo" => t("só com o arquivo"), "sem_arquivo" => t("só sem o arquivo")],
+        // o que acontece com o texto de um campo que passa do limite dele (destinos campo_salvar: excedente)
+        "destino_campo_excedente" => ["cortar" => t("é cortado"), "continuar" => t("continua em outro envio")],
         // a segurança da conexão do e-mail (conta smtp_salvar: seguranca)
         "email_seguranca" => ["tls" => t("TLS (STARTTLS)"), "ssl" => t("SSL (desde o começo)"), "nada" => t("sem criptografia")],
         // o papel de um usuário e a coleção de uma conta que o master cria (usuarios alterar: papel; usuarios salvar: colecao_nova)
@@ -12256,7 +12380,7 @@ const SQL_TIPOS = ["select", "insert", "update", "delete", "alter"];
 const SQL_TABELA_REGISTRO = "sql_execucao";
 const SQL_TABELAS_SEM_INSERT = ["sistema", "sql_execucao"];
 // as tabelas que não ganham campo pelo SQL: as das contas, dos acessos, do token e do próprio sistema
-const SQL_TABELAS_SEM_CAMPO = ["sistema", "sql_execucao", "usuario", "api_token", "usuario_token", "usuario_aparelho", "usuario_opcao", "email_servidor", "push_inscricao", "convite", "pedido",
+const SQL_TABELAS_SEM_CAMPO = ["sistema", "sql_execucao", "usuario", "api_token", "usuario_token", "usuario_aparelho", "usuario_opcao", "email_servidor", "contato_tipo", "usuario_contato", "push_inscricao", "convite", "pedido",
     "acesso_dono", "colecao_usuario", "colecao", "no"];
 
 // Há comentário no comando (/* */, -- ou #, fora dos textos e dos nomes entre aspas)? O MySQL executa o que está em /*! */ e
@@ -12904,6 +13028,7 @@ require_once __DIR__ . "/colunas.php";
 require_once __DIR__ . "/opcoes.php";
 // os alertas (os destinos das mensagens, as agendas, o e-mail, o Web Push)
 require_once __DIR__ . "/alertas.php";
+require_once __DIR__ . "/envio.php";
 // as contas (o cadastro, a conta, as coleções, os convites, os pedidos e o painel do master)
 require_once __DIR__ . "/contas.php";
 // o back-end de escrita (as operações que as páginas e a API chamam)
