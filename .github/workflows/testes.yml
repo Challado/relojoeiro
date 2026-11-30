@@ -13,6 +13,11 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      base:
+        description: "Teste da atualização: de que versão partir (um commit ou uma tag; vazio: o commit anterior)"
+        required: false
+        default: ""
 
 permissions:
   contents: read
@@ -117,7 +122,7 @@ jobs:
       - name: Atualização de um banco antigo (a versão de antes do push, com dados, pelas migrações)
         run: testes/migracao.sh sqlite pgsql mysql
         env:
-          MIGRACAO_BASE: ${{ github.event.before }}
+          MIGRACAO_BASE: ${{ inputs.base || github.event.before }}
 
   firebird:
     name: Paridade (SQLite e Firebird)
@@ -148,7 +153,7 @@ jobs:
       - name: Atualização de um banco antigo (a versão de antes do push, com dados, pelas migrações)
         run: testes/migracao.sh firebird
         env:
-          MIGRACAO_BASE: ${{ github.event.before }}
+          MIGRACAO_BASE: ${{ inputs.base || github.event.before }}
 
   simulacao:
     name: Simulação dos modos de rodízio (dia a dia, com o relógio adiantado)
